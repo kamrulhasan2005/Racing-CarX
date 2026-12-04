@@ -1,10 +1,10 @@
 /**
  * Unified input state manager for keyboard and touch/pointer controls.
- * Step 3 handles keyboard input; Step 4 hooks mobile touch buttons into setTouchState().
  */
 export class InputController {
-  constructor(onPauseToggle) {
+  constructor(onPauseToggle, onCameraCycle) {
     this.onPauseToggle = onPauseToggle;
+    this.onCameraCycle = onCameraCycle;
 
     this.keyState = {
       left: false,
@@ -45,6 +45,13 @@ export class InputController {
     if (event.code === 'Escape') {
       if (!event.repeat && this.onPauseToggle) {
         this.onPauseToggle();
+      }
+      return;
+    }
+
+    if (event.key.toLowerCase() === 'c') {
+      if (!event.repeat && this.onCameraCycle) {
+        this.onCameraCycle();
       }
       return;
     }

@@ -6,7 +6,7 @@ import { InputController } from '../controls/InputController';
 
 /**
  * Core 3D rendering and gameplay engine for Racing-CarX.
- * Step 3 integrates PlayerCar physics, InputController, Nitro boost, and Pause state.
+ * Step 4 adds camera mode cycling, live score/coin accumulation, and touch control hooks.
  */
 export class GameEngine {
   constructor(container, onStatsUpdate) {
@@ -20,6 +20,9 @@ export class GameEngine {
     this.frameCount = 0;
 
     this.distanceMeters = 0;
+    this.nextCoinMilestone = 100;
+    this.scoreFloat = 0;
+    this.coins = 0;
     this.maxSpeedKmh = 0;
 
     // Scene & daytime sky
@@ -49,7 +52,10 @@ export class GameEngine {
     this.roadManager = new RoadManager(this.scene, maxAnisotropy);
     this.cameraController = new CameraController(this.camera);
     this.playerCar = new PlayerCar(this.scene);
-    this.inputController = new InputController(() => this.togglePause());
+    this.inputController = new InputController(
+      () => this.togglePause(),
+      () => this.cycleCamera()
+    );
 
     this.setupLighting();
 
@@ -83,6 +89,16 @@ export class GameEngine {
     this.scene.add(this.sunLight.target);
   }
 
+  cycleCamera() {
+    this.cameraController.cycleMode();
+    this.emitTelemetry(60, {
+      speedKmh: this.playerCar.speedKmh,
+      nitro: this.playerCar.nitro,
+      isNitroActive: this.playerCar.isNitroActive,
+      isBraking: this.playerCar.isBraking,
+    });
+  }
+
   togglePause() {
     this.isPaused = !this.isPaused;
     this.lastTime = performance.now();
@@ -97,6 +113,9 @@ export class GameEngine {
   restartRun() {
     this.isPaused = false;
     this.distanceMeters = 0;
+    this.nextCoinMilestone = 100;
+    this.scoreFloat = 0;
+    this.coins = 0;
     this.maxSpeedKmh = 0;
     this.playerCar.reset();
     this.roadManager.dispose();
@@ -121,11 +140,15 @@ export class GameEngine {
       fps,
       speedKmh: Math.round(carState.speedKmh),
       maxSpeedKmh: Math.round(this.maxSpeedKmh),
+      distanceMeters: Math.round(this.distanceMeters),
       distanceKm: (this.distanceMeters / 1000).toFixed(2),
+      score: Math.floor(this.scoreFloat),
+      coins: this.coins,
       nitro: Math.round(carState.nitro),
       isNitroActive: carState.isNitroActive,
       isBraking: carState.isBraking,
       isPaused: this.isPaused,
+      cameraMode: this.cameraController.currentMode.label,
     });
   }
 
@@ -159,6 +182,16 @@ export class GameEngine {
       this.distanceMeters += carState.distanceDelta;
       this.maxSpeedKmh = Math.max(this.maxSpeedKmh, carState.speedKmh);
 
+      // High-speed bonus multiplier for score
+      const highSpeedBonus = carState.speedKmh >= 160 ? 1.6 : 1.0;
+      this.scoreFloat += carState.distanceDelta * 1.5 * highSpeedBonus;
+
+      // Award coins every 100m driven
+      while (this.distanceMeters >= this.nextCoinMilestone) {
+        this.coins += carState.speedKmh >= 160 ? 10 : 5;
+        this.nextCoinMilestone += 100;
+      }
+
       this.roadManager.update(this.playerCar.position.z);
 
       this.sunLight.position.set(
@@ -178,7 +211,7 @@ export class GameEngine {
 
     this.frameCount += 1;
     this.fpsTimer += dt;
-    if (this.fpsTimer >= 0.1) {
+    if (this.fpsTimer >= 0.08) {
       const fps = Math.round(this.frameCount / this.fpsTimer);
       this.frameCount = 0;
       this.fpsTimer = 0;
