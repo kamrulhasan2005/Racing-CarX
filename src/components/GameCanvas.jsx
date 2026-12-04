@@ -11,6 +11,8 @@ export function GameCanvas({
   initialCarSpec,
   initialCustomization,
   initialUpgrades,
+  initialEnvironmentId,
+  initialTimeOfDay,
 }) {
   const containerRef = useRef(null);
 
@@ -27,6 +29,8 @@ export function GameCanvas({
       initialCarSpec,
       initialCustomization,
       initialUpgrades,
+      initialEnvironmentId,
+      initialTimeOfDay,
     });
     if (onEngineReady) {
       onEngineReady(engine);

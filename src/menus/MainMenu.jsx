@@ -1,9 +1,14 @@
 import { getCarById } from '../garage/carCatalog';
 import { canClaimDailyReward, getLevelInfo } from '../storage/saveSystem';
 import { getEffectiveCarStats } from '../upgrades/upgradeConfig';
+import {
+  ENVIRONMENTS,
+  getEnvironmentById,
+  TIME_VARIATIONS,
+} from '../game/EnvironmentManager';
 
 /**
- * Premium racing Main Menu rendered over the live 3D background.
+ * Premium racing Main Menu with live 3D environment & Day/Evening selector.
  */
 export function MainMenu({
   saveData,
@@ -13,12 +18,15 @@ export function MainMenu({
   onOpenDailyRewards,
   onOpenStats,
   onOpenSettings,
+  onSelectEnvironment,
+  onSelectTimeOfDay,
 }) {
   const levelInfo = getLevelInfo(saveData.xp);
   const selectedCar = getCarById(saveData.selectedCarId);
   const effectiveStats = getEffectiveCarStats(selectedCar, saveData.carUpgrades[selectedCar.id] || {});
   const rewardReady = canClaimDailyReward(saveData);
   const bestDistKm = (saveData.bestDistanceMeters / 1000).toFixed(2);
+  const activeEnv = getEnvironmentById(saveData.selectedEnvironmentId);
 
   return (
     <div className="main-menu-overlay">
@@ -102,9 +110,50 @@ export function MainMenu({
         </section>
 
         <nav className="menu-actions-panel">
+          {/* Environment & Time of Day Selector */}
+          <div className="env-selector-card">
+            <div className="env-selector-head">
+              <div>
+                <span className="env-kicker">HIGHWAY WORLD</span>
+                <div className="env-active-name">{activeEnv.icon} {activeEnv.name}</div>
+              </div>
+
+              <div className="time-toggle-pill">
+                {TIME_VARIATIONS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`time-btn ${saveData.selectedTimeOfDay === t.id ? 'active' : ''}`}
+                    onClick={() => onSelectTimeOfDay(t.id)}
+                  >
+                    {t.icon} {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="env-chips-row">
+              {ENVIRONMENTS.map((env) => {
+                const active = saveData.selectedEnvironmentId === env.id;
+                return (
+                  <button
+                    key={env.id}
+                    type="button"
+                    className={`env-chip-btn ${active ? 'active' : ''}`}
+                    title={env.subtitle}
+                    onClick={() => onSelectEnvironment(env.id)}
+                  >
+                    <span>{env.icon}</span>
+                    <span>{env.name.split(' ')[0]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <button type="button" className="menu-play-btn" onClick={onPlay}>
             <span>PLAY RACE</span>
-            <small>Endless Highway · Traffic Rush</small>
+            <small>{activeEnv.name} · {saveData.selectedTimeOfDay === 'day' ? 'Daylight' : 'Evening Sunset'}</small>
           </button>
 
           <div className="menu-secondary-grid menu-four-grid">

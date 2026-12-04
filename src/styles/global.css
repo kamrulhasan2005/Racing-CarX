@@ -1582,6 +1582,92 @@ body,
   cursor: not-allowed;
 }
 
+/* Environment & Time Selector */
+.env-selector-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.env-selector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.env-kicker {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--accent-blue);
+}
+
+.env-active-name {
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.time-toggle-pill {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  gap: 3px;
+}
+
+.time-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.time-btn.active {
+  background: linear-gradient(90deg, #0284c7, #2563eb);
+  color: #ffffff;
+}
+
+.env-chips-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.env-chip-btn {
+  padding: 7px 4px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: transform 0.1s ease, border-color 0.1s ease;
+}
+
+.env-chip-btn.active {
+  border-color: var(--accent-cyan);
+  background: rgba(14, 116, 144, 0.55);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
 @media (max-width: 640px) {
   .hud-dist-panel,
   .hud-score-panel {

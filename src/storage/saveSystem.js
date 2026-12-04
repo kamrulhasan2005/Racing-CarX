@@ -30,6 +30,8 @@ export function createDefaultSave() {
     totalNearMisses: 0,
     topSpeedKmh: 0,
     selectedCarId: 'apex_gt',
+    selectedEnvironmentId: 'city',
+    selectedTimeOfDay: 'day',
     ownedCarIds: ['apex_gt'],
     carUpgrades: {},
     carCustomizations: {},

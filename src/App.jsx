@@ -71,6 +71,7 @@ export default function App() {
     const custom = saveData.carCustomizations[selectedCar.id] || {};
     const upgrades = saveData.carUpgrades[selectedCar.id] || {};
     engineRef.current.setPlayerCarConfig(selectedCar, custom, upgrades);
+    engineRef.current.setEnvironment(saveData.selectedEnvironmentId, saveData.selectedTimeOfDay);
     engineRef.current.setGraphicsQuality(saveData.settings.graphics);
     engineRef.current.syncSavedOverview(saveData.coins, saveData.bestDistanceMeters);
   }, [saveData]);
@@ -103,6 +104,22 @@ export default function App() {
     if (engineRef.current) {
       engineRef.current.enterMenuPreview();
     }
+  }, []);
+
+  const handleSelectEnvironment = useCallback((envId) => {
+    setSaveData((prev) => {
+      const updated = { ...prev, selectedEnvironmentId: envId };
+      persistSaveData(updated);
+      return updated;
+    });
+  }, []);
+
+  const handleSelectTimeOfDay = useCallback((timeId) => {
+    setSaveData((prev) => {
+      const updated = { ...prev, selectedTimeOfDay: timeId };
+      persistSaveData(updated);
+      return updated;
+    });
   }, []);
 
   const handlePreviewGarageCar = useCallback((carSpec, custom) => {
@@ -231,6 +248,8 @@ export default function App() {
         initialCarSpec={initialCarSpec}
         initialCustomization={saveData.carCustomizations[initialCarSpec.id] || {}}
         initialUpgrades={saveData.carUpgrades[initialCarSpec.id] || {}}
+        initialEnvironmentId={saveData.selectedEnvironmentId}
+        initialTimeOfDay={saveData.selectedTimeOfDay}
       />
 
       {screen === 'menu' && (
@@ -242,6 +261,8 @@ export default function App() {
           onOpenDailyRewards={() => setActiveModal('daily')}
           onOpenStats={() => setActiveModal('stats')}
           onOpenSettings={() => setActiveModal('settings')}
+          onSelectEnvironment={handleSelectEnvironment}
+          onSelectTimeOfDay={handleSelectTimeOfDay}
         />
       )}
 

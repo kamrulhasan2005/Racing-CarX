@@ -6,12 +6,13 @@ import { TrafficManager } from './TrafficManager';
 import { CoinManager } from './CoinManager';
 import { CollisionSystem } from './CollisionSystem';
 import { GarageStage } from './GarageStage';
+import { getAtmosphereConfig } from './EnvironmentManager';
 import { InputController } from '../controls/InputController';
 import { getCarById } from '../garage/carCatalog';
 
 /**
  * Core 3D rendering and gameplay engine for Racing-CarX.
- * Step 7 adds interactive 3D Garage Showroom mode and selected car integration.
+ * Step 9 integrates 5 distinct 3D Environments with Day/Evening atmosphere presets.
  */
 export class GameEngine {
   constructor(container, callbacks = {}) {
@@ -28,6 +29,10 @@ export class GameEngine {
     this.fpsTimer = 0;
     this.frameCount = 0;
     this.menuOrbitAngle = 0;
+
+    this.environmentId = callbacks.initialEnvironmentId || 'city';
+    this.timeOfDay = callbacks.initialTimeOfDay || 'day';
+    this.graphicsQuality = callbacks.graphicsQuality || 'high';
 
     this.distanceMeters = 0;
     this.nextCoinMilestone = 100;
@@ -64,7 +69,12 @@ export class GameEngine {
     this.container.appendChild(this.renderer.domElement);
 
     const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
-    this.roadManager = new RoadManager(this.scene, maxAnisotropy);
+    this.roadManager = new RoadManager(
+      this.scene,
+      maxAnisotropy,
+      this.environmentId,
+      this.timeOfDay
+    );
     this.cameraController = new CameraController(this.camera);
     this.playerCar = new PlayerCar(
       this.scene,
@@ -86,7 +96,7 @@ export class GameEngine {
     );
 
     this.setupLighting();
-    this.setGraphicsQuality(callbacks.graphicsQuality || 'high');
+    this.setGraphicsQuality(this.graphicsQuality);
 
     this.handleResize = this.handleResize.bind(this);
     window.addEventListener('resize', this.handleResize);
@@ -96,11 +106,11 @@ export class GameEngine {
   }
 
   setupLighting() {
-    const ambientLight = new THREE.AmbientLight('#e2e8f0', 0.65);
-    this.scene.add(ambientLight);
+    this.ambientLight = new THREE.AmbientLight('#e2e8f0', 0.65);
+    this.scene.add(this.ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight('#bae6fd', '#334155', 0.8);
-    this.scene.add(hemiLight);
+    this.hemiLight = new THREE.HemisphereLight('#bae6fd', '#334155', 0.8);
+    this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight('#fff7ed', 2.4);
     this.sunLight.position.set(16, 28, 12);
@@ -125,7 +135,33 @@ export class GameEngine {
     this.playerCar.group.visible = visible;
   }
 
+  rebuildRoad() {
+    this.roadManager.dispose();
+    const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    this.roadManager = new RoadManager(
+      this.scene,
+      maxAnisotropy,
+      this.environmentId,
+      this.timeOfDay
+    );
+    // Align road segments around player's current Z
+    const baseSegmentZ = Math.round(this.playerCar.position.z / 60) * 60;
+    this.roadManager.segments.forEach((seg, idx) => {
+      seg.position.z = baseSegmentZ - idx * 60;
+      seg.visible = this.mode !== 'garage';
+    });
+  }
+
+  setEnvironment(environmentId, timeOfDay) {
+    if (this.environmentId === environmentId && this.timeOfDay === timeOfDay) return;
+    this.environmentId = environmentId;
+    this.timeOfDay = timeOfDay;
+    this.rebuildRoad();
+    this.applySceneAtmosphere(this.graphicsQuality);
+  }
+
   setGraphicsQuality(quality) {
+    this.graphicsQuality = quality;
     const dpr = window.devicePixelRatio || 1;
     if (quality === 'low') {
       this.renderer.setPixelRatio(Math.min(dpr, 1));
@@ -141,19 +177,29 @@ export class GameEngine {
     this.handleResize();
   }
 
-  applySceneAtmosphere(quality = 'high') {
+  applySceneAtmosphere(quality = this.graphicsQuality) {
     if (this.mode === 'garage') {
       this.scene.background.set('#080d1a');
       this.scene.fog.color.set('#080d1a');
       this.scene.fog.near = 14;
       this.scene.fog.far = 42;
+      this.ambientLight.color.set('#cbd5e1');
+      this.ambientLight.intensity = 0.7;
+      this.sunLight.color.set('#ffffff');
       this.sunLight.intensity = 1.1;
       return;
     }
 
-    this.scene.background.set('#7dd3fc');
-    this.scene.fog.color.set('#bae6fd');
-    this.sunLight.intensity = 2.4;
+    const atmo = getAtmosphereConfig(this.environmentId, this.timeOfDay);
+    this.scene.background.set(atmo.sky);
+    this.scene.fog.color.set(atmo.fog);
+    this.ambientLight.color.set(atmo.ambient);
+    this.ambientLight.intensity = atmo.ambientInt;
+    this.hemiLight.color.set(atmo.hemiSky);
+    this.hemiLight.groundColor.set(atmo.hemiGround);
+    this.sunLight.color.set(atmo.sunColor);
+    this.sunLight.intensity = atmo.sunInt;
+
     if (quality === 'low') {
       this.scene.fog.near = 35;
       this.scene.fog.far = 165;
@@ -185,9 +231,7 @@ export class GameEngine {
     this.trafficManager.reset();
     this.coinManager.reset();
     this.playerCar.reset();
-    this.roadManager.dispose();
-    const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
-    this.roadManager = new RoadManager(this.scene, maxAnisotropy);
+    this.rebuildRoad();
     this.lastTime = performance.now();
   }
 
@@ -264,9 +308,7 @@ export class GameEngine {
     this.playerCar.reset();
     this.trafficManager.reset();
     this.coinManager.reset();
-    this.roadManager.dispose();
-    const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
-    this.roadManager = new RoadManager(this.scene, maxAnisotropy);
+    this.rebuildRoad();
     this.lastTime = performance.now();
     this.emitTelemetry(60, this.getSnapshotCarState());
   }
