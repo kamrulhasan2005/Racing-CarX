@@ -6,6 +6,8 @@ import { TrafficManager } from './TrafficManager';
 import { CoinManager } from './CoinManager';
 import { CollisionSystem } from './CollisionSystem';
 import { GarageStage } from './GarageStage';
+import { AudioManager } from './AudioManager';
+import { ParticleFX } from './ParticleFX';
 import { getAtmosphereConfig } from './EnvironmentManager';
 import { getGameModeById } from './gameModes';
 import { getMissionById, MISSIONS } from '../missions/missionsData';
@@ -14,7 +16,7 @@ import { getCarById } from '../garage/carCatalog';
 
 /**
  * Core 3D rendering and gameplay engine for Racing-CarX.
- * Step 10 implements all 5 Game Modes and live Mission evaluation.
+ * Step 11 integrates procedural Web Audio SFX and pooled 3D particle effects.
  */
 export class GameEngine {
   constructor(container, callbacks = {}) {
@@ -31,7 +33,7 @@ export class GameEngine {
 
     this.isPaused = false;
     this.isGameOver = false;
-    this.runResultType = 'crash'; // 'crash' | 'timeup' | 'victory'
+    this.runResultType = 'crash';
     this.lastTime = performance.now();
     this.fpsTimer = 0;
     this.frameCount = 0;
@@ -101,6 +103,9 @@ export class GameEngine {
     this.coinManager = new CoinManager(this.scene);
     this.collisionSystem = new CollisionSystem();
     this.garageStage = new GarageStage(this.scene);
+    this.particleFX = new ParticleFX(this.scene);
+    this.audioManager = new AudioManager(callbacks.soundEnabled ?? true);
+
     this.inputController = new InputController(
       () => {
         if (this.mode === 'playing') this.togglePause();
@@ -141,6 +146,14 @@ export class GameEngine {
     this.sunLight.shadow.camera.bottom = -shadowBound;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
+  }
+
+  setSoundEnabled(enabled) {
+    this.audioManager.setEnabled(enabled);
+  }
+
+  playClickSound() {
+    this.audioManager.playClick();
   }
 
   setHighwayVisible(visible) {
@@ -240,11 +253,13 @@ export class GameEngine {
     this.mode = 'menu';
     this.isPaused = false;
     this.isGameOver = false;
+    this.audioManager.updateDrivingAudio({ active: false });
     this.garageStage.setVisible(false);
     this.setHighwayVisible(true);
     this.applySceneAtmosphere();
     this.trafficManager.reset();
     this.coinManager.reset();
+    this.particleFX.reset();
     this.playerCar.reset();
     this.rebuildRoad();
     this.lastTime = performance.now();
@@ -254,8 +269,10 @@ export class GameEngine {
     this.mode = 'garage';
     this.isPaused = false;
     this.isGameOver = false;
+    this.audioManager.updateDrivingAudio({ active: false });
     this.trafficManager.reset();
     this.coinManager.reset();
+    this.particleFX.reset();
     this.setHighwayVisible(false);
     this.garageStage.setVehicle(carSpec, customization);
     this.garageStage.setVisible(true);
@@ -296,12 +313,17 @@ export class GameEngine {
 
   cycleCamera() {
     this.cameraController.cycleMode();
+    this.audioManager.playClick();
     this.emitTelemetry(60, this.getSnapshotCarState());
   }
 
   togglePause() {
     if (this.mode !== 'playing' || this.isGameOver) return;
     this.isPaused = !this.isPaused;
+    this.audioManager.playClick();
+    if (this.isPaused) {
+      this.audioManager.updateDrivingAudio({ active: false });
+    }
     this.lastTime = performance.now();
     this.emitTelemetry(60, this.getSnapshotCarState());
   }
@@ -342,6 +364,7 @@ export class GameEngine {
     this.playerCar.reset();
     this.trafficManager.reset();
     this.coinManager.reset();
+    this.particleFX.reset();
     this.rebuildRoad();
     this.lastTime = performance.now();
     this.emitTelemetry(60, this.getSnapshotCarState());
@@ -404,6 +427,7 @@ export class GameEngine {
           this.missionBonusCoins += mission.rewardCoins;
           this.missionBonusXp += mission.rewardXp;
           this.showBonusPopup(`MISSION: ${mission.title.toUpperCase()} +$${mission.rewardCoins}`);
+          this.audioManager.playVictory();
         }
 
         if (this.gameMode === 'mission' && mission.id === this.activeMissionId) {
@@ -452,8 +476,16 @@ export class GameEngine {
     this.runResultType = resultType;
     this.modeBonusCoins = bonusCoins;
     this.modeBonusXp = bonusXp;
+    this.audioManager.updateDrivingAudio({ active: false });
+
     if (resultType === 'crash') {
       this.crashShakeTimer = 0.55;
+      this.particleFX.emitCrashBurst(this.playerCar.position);
+      this.audioManager.playCrash();
+    } else if (resultType === 'victory') {
+      this.audioManager.playVictory();
+    } else {
+      this.audioManager.playCrash();
     }
 
     const finalStats = {
@@ -576,6 +608,7 @@ export class GameEngine {
       if (collision.coinsPicked > 0) {
         this.runCoins += collision.coinsPicked * 10;
         this.scoreFloat += collision.coinsPicked * 50;
+        this.audioManager.playCoin();
       }
 
       if (collision.nearMissCount > 0) {
@@ -583,6 +616,7 @@ export class GameEngine {
         this.runCoins += collision.nearMissCount * 5;
         this.scoreFloat += collision.nearMissCount * 150;
         this.showBonusPopup(`NEAR MISS! +${collision.nearMissCount * 5} COINS`);
+        this.audioManager.playNearMiss();
       }
 
       if (collision.crashed) {
@@ -590,6 +624,8 @@ export class GameEngine {
           if (this.bumpCooldown <= 0) {
             this.playerCar.speedKmh = Math.max(40, this.playerCar.speedKmh * 0.45);
             this.bumpCooldown = 1.0;
+            this.particleFX.emitCrashBurst(this.playerCar.position);
+            this.audioManager.playCrash();
             this.showBonusPopup('FREE DRIVE BUMP — KEEP GOING!');
           }
         } else {
@@ -597,7 +633,6 @@ export class GameEngine {
         }
       }
 
-      // Check mode objectives
       if (!this.isGameOver) {
         const modeSpec = getGameModeById(this.gameMode);
         if (this.gameMode === 'timetrial') {
@@ -618,6 +653,14 @@ export class GameEngine {
         }
       }
 
+      this.particleFX.update(this.playerCar.position, carState, dt);
+      this.audioManager.updateDrivingAudio({
+        active: !this.isGameOver,
+        speedKmh: carState.speedKmh,
+        isNitroActive: carState.isNitroActive,
+        isBraking: carState.isBraking,
+      });
+
       this.sunLight.position.set(
         this.playerCar.position.x + 16,
         28,
@@ -631,11 +674,14 @@ export class GameEngine {
         carState.steerFactor,
         dt
       );
-    } else if (this.isGameOver && this.crashShakeTimer > 0) {
-      this.crashShakeTimer -= dt;
-      const shake = this.crashShakeTimer * 0.45;
-      this.camera.position.x += (Math.random() - 0.5) * shake;
-      this.camera.position.y += (Math.random() - 0.5) * shake;
+    } else if (this.isGameOver) {
+      this.particleFX.update(this.playerCar.position, carState, dt);
+      if (this.crashShakeTimer > 0) {
+        this.crashShakeTimer -= dt;
+        const shake = this.crashShakeTimer * 0.45;
+        this.camera.position.x += (Math.random() - 0.5) * shake;
+        this.camera.position.y += (Math.random() - 0.5) * shake;
+      }
     }
 
     this.frameCount += 1;
@@ -656,6 +702,8 @@ export class GameEngine {
       cancelAnimationFrame(this.animationFrameId);
     }
     window.removeEventListener('resize', this.handleResize);
+    this.audioManager.dispose();
+    this.particleFX.dispose();
     this.inputController.dispose();
     this.playerCar.dispose();
     this.trafficManager.dispose();

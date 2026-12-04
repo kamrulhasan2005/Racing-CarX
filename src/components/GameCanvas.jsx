@@ -13,6 +13,7 @@ export function GameCanvas({
   initialUpgrades,
   initialEnvironmentId,
   initialTimeOfDay,
+  soundEnabled,
 }) {
   const containerRef = useRef(null);
 
@@ -31,6 +32,7 @@ export function GameCanvas({
       initialUpgrades,
       initialEnvironmentId,
       initialTimeOfDay,
+      soundEnabled,
     });
     if (onEngineReady) {
       onEngineReady(engine);

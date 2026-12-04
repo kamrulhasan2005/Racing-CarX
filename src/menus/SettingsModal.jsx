@@ -50,7 +50,7 @@ export function SettingsModal({ settings, onUpdateSettings, onResetSave, onClose
           <div className="setting-row">
             <div>
               <div className="setting-title">Sound Effects</div>
-              <div className="setting-desc">Audio preference (Web Audio in Phase 5)</div>
+              <div className="setting-desc">Engine synth, nitro, coins, and crash audio</div>
             </div>
             <button
               type="button"

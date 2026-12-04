@@ -29,6 +29,8 @@ export default function App() {
   const [garageInitialTab, setGarageInitialTab] = useState('overview');
   const [activeModal, setActiveModal] = useState(null); // 'daily' | 'stats' | 'settings' | 'missions' | null
   const [lastXpEarned, setLastXpEarned] = useState(0);
+  const [dismissPortraitTip, setDismissPortraitTip] = useState(false);
+  const [isPortraitMobile, setIsPortraitMobile] = useState(false);
 
   const [stats, setStats] = useState({
     fps: 60,
@@ -79,12 +81,22 @@ export default function App() {
     engineRef.current.setPlayerCarConfig(selectedCar, custom, upgrades);
     engineRef.current.setEnvironment(saveData.selectedEnvironmentId, saveData.selectedTimeOfDay);
     engineRef.current.setGraphicsQuality(saveData.settings.graphics);
+    engineRef.current.setSoundEnabled(saveData.settings.soundEnabled);
     engineRef.current.syncSavedOverview(
       saveData.coins,
       saveData.bestDistanceMeters,
       saveData.completedMissionIds || []
     );
   }, [saveData]);
+
+  useEffect(() => {
+    const checkOrientation = () => {
+      setIsPortraitMobile(window.innerWidth < 680 && window.innerHeight > window.innerWidth);
+    };
+    checkOrientation();
+    window.addEventListener('resize', checkOrientation);
+    return () => window.removeEventListener('resize', checkOrientation);
+  }, []);
 
   const handleStartPlay = useCallback(
     (overrideMode, overrideMissionId) => {
@@ -307,7 +319,19 @@ export default function App() {
         initialUpgrades={saveData.carUpgrades[initialCarSpec.id] || {}}
         initialEnvironmentId={saveData.selectedEnvironmentId}
         initialTimeOfDay={saveData.selectedTimeOfDay}
+        soundEnabled={saveData.settings.soundEnabled}
       />
+
+      {screen === 'playing' && !stats.isPaused && !stats.isGameOver && (
+        <div
+          className={`speed-lines-overlay ${stats.isNitroActive ? 'nitro' : ''}`}
+          style={{
+            opacity: stats.isNitroActive
+              ? 0.55
+              : Math.max(0, Math.min(0.4, (stats.speedKmh - 165) / 140)),
+          }}
+        />
+      )}
 
       {screen === 'menu' && (
         <MainMenu
@@ -399,6 +423,15 @@ export default function App() {
           onOpenGarage={() => handleOpenGarage('overview')}
           onMainMenu={handleReturnToMenu}
         />
+      )}
+
+      {screen === 'playing' && isPortraitMobile && !dismissPortraitTip && !stats.isGameOver && (
+        <div className="portrait-tip-banner">
+          <span>📱 Rotate device to Landscape for wider highway view</span>
+          <button type="button" onClick={() => setDismissPortraitTip(true)}>
+            OK
+          </button>
+        </div>
       )}
 
       {activeModal === 'missions' && (
