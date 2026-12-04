@@ -1,8 +1,7 @@
+import { getGameModeById } from '../game/gameModes';
+
 /**
- * Racing Gameplay HUD inspired by the reference screenshots:
- * Top-left: Pause, Camera, Coins, Distance & Mission Progress.
- * Top-right: Score, Speed (KM/H), Nitro Meter, FPS.
- * Center toast: Near Miss / Coin streak alert.
+ * Racing Gameplay HUD showing Mode objective, Mission progress, Distance, Score, Speed, and Nitro.
  */
 export function GameplayHUD({
   stats,
@@ -11,8 +10,27 @@ export function GameplayHUD({
   showTouchControls,
   onToggleTouchControls,
 }) {
-  const missionTargetMeters = 2000;
-  const missionPct = Math.min(100, Math.round((stats.distanceMeters / missionTargetMeters) * 100));
+  const modeSpec = getGameModeById(stats.gameMode);
+
+  let objectiveLabel = `${stats.missionProgress?.title || 'Mission'}`;
+  let objectivePct = stats.missionProgress?.pct || 0;
+  let objectiveDetail = `${stats.missionProgress?.current || 0}/${stats.missionProgress?.target || 0} ${stats.missionProgress?.unit || ''}`;
+
+  if (stats.gameMode === 'timetrial') {
+    const target = modeSpec.targetDistanceMeters;
+    objectivePct = Math.min(100, Math.round((stats.distanceMeters / target) * 100));
+    objectiveLabel = `TIME LEFT: ${stats.timeTrialRemaining}s`;
+    objectiveDetail = `${stats.distanceKm} / 2.50 km`;
+  } else if (stats.gameMode === 'challenge') {
+    const target = modeSpec.targetScore;
+    objectivePct = Math.min(100, Math.round((stats.score / target) * 100));
+    objectiveLabel = 'TARGET SCORE';
+    objectiveDetail = `${stats.score.toLocaleString()} / ${target.toLocaleString()}`;
+  } else if (stats.gameMode === 'freedrive') {
+    objectiveLabel = 'FREE DRIVE · NO CRASH';
+    objectivePct = 100;
+    objectiveDetail = `${stats.elapsedSeconds}s`;
+  }
 
   return (
     <>
@@ -56,16 +74,16 @@ export function GameplayHUD({
 
           <div className="hud-panel hud-dist-panel">
             <div className="hud-stat-row">
-              <span className="hud-label">DISTANCE</span>
+              <span className="hud-label">{modeSpec.icon} {modeSpec.shortName.toUpperCase()}</span>
               <span className="hud-value">{stats.distanceKm} <small>KM</small></span>
             </div>
             <div className="mission-progress-wrap">
               <div className="mission-header">
-                <span>MISSION: 2.00 KM</span>
-                <span>{missionPct}%</span>
+                <span>{objectiveLabel}</span>
+                <span>{objectiveDetail}</span>
               </div>
               <div className="mission-bar-track">
-                <div className="mission-bar-fill" style={{ width: `${missionPct}%` }} />
+                <div className="mission-bar-fill" style={{ width: `${objectivePct}%` }} />
               </div>
             </div>
           </div>

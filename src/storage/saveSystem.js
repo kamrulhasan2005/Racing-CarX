@@ -32,6 +32,8 @@ export function createDefaultSave() {
     selectedCarId: 'apex_gt',
     selectedEnvironmentId: 'city',
     selectedTimeOfDay: 'day',
+    selectedGameMode: 'endless',
+    activeMissionId: 'dist_2000',
     ownedCarIds: ['apex_gt'],
     carUpgrades: {},
     carCustomizations: {},
@@ -128,24 +130,36 @@ export function claimDailyReward(saveData) {
 }
 
 export function recordRunProgress(saveData, runStats) {
-  const xpEarned = Math.max(
+  const baseXp = Math.max(
     15,
     Math.round(runStats.distanceMeters * 0.08 + runStats.nearMisses * 20)
   );
+  const modeBonusCoins = runStats.modeBonusCoins || 0;
+  const modeBonusXp = runStats.modeBonusXp || 0;
+  const missionBonusCoins = runStats.missionBonusCoins || 0;
+  const missionBonusXp = runStats.missionBonusXp || 0;
+  const newlyCompletedIds = runStats.newlyCompletedMissionIds || [];
+
+  const mergedMissions = Array.from(
+    new Set([...(saveData.completedMissionIds || []), ...newlyCompletedIds])
+  );
+
+  const totalXpEarned = baseXp + modeBonusXp + missionBonusXp;
 
   const updated = {
     ...saveData,
-    xp: saveData.xp + xpEarned,
-    coins: saveData.coins + runStats.runCoins,
+    xp: saveData.xp + totalXpEarned,
+    coins: saveData.coins + runStats.runCoins + modeBonusCoins + missionBonusCoins,
     totalScore: saveData.totalScore + runStats.score,
     bestDistanceMeters: Math.max(saveData.bestDistanceMeters, runStats.distanceMeters),
     totalDistanceMeters: saveData.totalDistanceMeters + runStats.distanceMeters,
     totalRaces: saveData.totalRaces + 1,
     totalNearMisses: saveData.totalNearMisses + runStats.nearMisses,
     topSpeedKmh: Math.max(saveData.topSpeedKmh, runStats.maxSpeedKmh),
+    completedMissionIds: mergedMissions,
   };
   persistSaveData(updated);
-  return { saveData: updated, xpEarned };
+  return { saveData: updated, xpEarned: totalXpEarned };
 }
 
 export function buyVehicle(saveData, carSpec) {

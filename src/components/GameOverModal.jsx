@@ -1,16 +1,26 @@
 /**
- * Game Over screen displayed on traffic collision with full run summary and instant retry.
+ * Race End / Game Over screen supporting Crash, Time Up, and Mode/Mission Victory.
  */
 export function GameOverModal({ stats, lastXpEarned, onRetry, onOpenGarage, onMainMenu }) {
+  const isVictory = stats.runResultType === 'victory';
+  const isTimeUp = stats.runResultType === 'timeup';
+
+  const badgeText = isVictory
+    ? 'OBJECTIVE COMPLETE'
+    : isTimeUp
+    ? 'TIME EXPIRED'
+    : 'CRASH DETECTED';
+  const titleText = isVictory ? 'Victory!' : isTimeUp ? 'Time Up!' : 'Race Over';
+
   const xpEarned =
     lastXpEarned ?? Math.max(15, Math.round(stats.distanceMeters * 0.08 + stats.nearMisses * 20));
   const bestDistanceKm = (stats.bestDistanceMeters / 1000).toFixed(2);
 
   return (
     <div className="pause-backdrop">
-      <div className="gameover-modal">
-        <div className="gameover-badge">CRASH DETECTED</div>
-        <h2>Race Over</h2>
+      <div className={`gameover-modal ${isVictory ? 'victory' : ''}`}>
+        <div className={`gameover-badge ${isVictory ? 'victory' : ''}`}>{badgeText}</div>
+        <h2>{titleText}</h2>
 
         <div className="gameover-grid">
           <div className="gameover-stat">
@@ -46,7 +56,7 @@ export function GameOverModal({ stats, lastXpEarned, onRetry, onOpenGarage, onMa
 
         <div className="pause-actions">
           <button type="button" className="btn-primary" onClick={onRetry}>
-            Retry Race (R)
+            Race Again (R)
           </button>
           <button type="button" className="btn-secondary" onClick={onOpenGarage}>
             Open 3D Garage

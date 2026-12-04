@@ -7,6 +7,7 @@ import { MainMenu } from './menus/MainMenu';
 import { DailyRewardsModal } from './menus/DailyRewardsModal';
 import { StatsModal } from './menus/StatsModal';
 import { SettingsModal } from './menus/SettingsModal';
+import { MissionsModal } from './missions/MissionsModal';
 import { GarageView } from './garage/GarageView';
 import { getCarById } from './garage/carCatalog';
 import {
@@ -26,15 +27,18 @@ export default function App() {
   const [saveData, setSaveData] = useState(() => loadSaveData());
   const [screen, setScreen] = useState('menu'); // 'menu' | 'garage' | 'playing'
   const [garageInitialTab, setGarageInitialTab] = useState('overview');
-  const [activeModal, setActiveModal] = useState(null); // 'daily' | 'stats' | 'settings' | null
+  const [activeModal, setActiveModal] = useState(null); // 'daily' | 'stats' | 'settings' | 'missions' | null
   const [lastXpEarned, setLastXpEarned] = useState(0);
 
   const [stats, setStats] = useState({
     fps: 60,
+    gameMode: saveData.selectedGameMode,
     speedKmh: 45,
     maxSpeedKmh: 45,
     distanceMeters: 0,
     distanceKm: '0.00',
+    elapsedSeconds: 0,
+    timeTrialRemaining: 75,
     bestDistanceMeters: saveData.bestDistanceMeters,
     score: 0,
     coins: saveData.coins,
@@ -45,8 +49,10 @@ export default function App() {
     isBraking: false,
     isPaused: false,
     isGameOver: false,
+    runResultType: 'crash',
     cameraMode: 'Chase',
     bonusPopup: null,
+    missionProgress: null,
   });
 
   const handleStatsUpdate = useCallback((nextStats) => {
@@ -73,16 +79,29 @@ export default function App() {
     engineRef.current.setPlayerCarConfig(selectedCar, custom, upgrades);
     engineRef.current.setEnvironment(saveData.selectedEnvironmentId, saveData.selectedTimeOfDay);
     engineRef.current.setGraphicsQuality(saveData.settings.graphics);
-    engineRef.current.syncSavedOverview(saveData.coins, saveData.bestDistanceMeters);
+    engineRef.current.syncSavedOverview(
+      saveData.coins,
+      saveData.bestDistanceMeters,
+      saveData.completedMissionIds || []
+    );
   }, [saveData]);
 
-  const handleStartPlay = useCallback(() => {
-    setActiveModal(null);
-    setScreen('playing');
-    if (engineRef.current) {
-      engineRef.current.startRace();
-    }
-  }, []);
+  const handleStartPlay = useCallback(
+    (overrideMode, overrideMissionId) => {
+      setActiveModal(null);
+      setScreen('playing');
+      const modeToPlay = overrideMode || saveData.selectedGameMode || 'endless';
+      const missionToPlay = overrideMissionId || saveData.activeMissionId || 'dist_2000';
+      if (engineRef.current) {
+        engineRef.current.startRace(
+          modeToPlay,
+          missionToPlay,
+          saveData.completedMissionIds || []
+        );
+      }
+    },
+    [saveData.selectedGameMode, saveData.activeMissionId, saveData.completedMissionIds]
+  );
 
   const handleOpenGarage = useCallback(
     (tab = 'overview') => {
@@ -121,6 +140,38 @@ export default function App() {
       return updated;
     });
   }, []);
+
+  const handleSelectGameMode = useCallback((modeId) => {
+    setSaveData((prev) => {
+      const updated = { ...prev, selectedGameMode: modeId };
+      persistSaveData(updated);
+      return updated;
+    });
+  }, []);
+
+  const handleSelectMission = useCallback((missionId) => {
+    setSaveData((prev) => {
+      const updated = { ...prev, activeMissionId: missionId };
+      persistSaveData(updated);
+      return updated;
+    });
+  }, []);
+
+  const handleStartMissionMode = useCallback(
+    (missionId) => {
+      setSaveData((prev) => {
+        const updated = {
+          ...prev,
+          selectedGameMode: 'mission',
+          activeMissionId: missionId,
+        };
+        persistSaveData(updated);
+        return updated;
+      });
+      handleStartPlay('mission', missionId);
+    },
+    [handleStartPlay]
+  );
 
   const handlePreviewGarageCar = useCallback((carSpec, custom) => {
     if (engineRef.current) {
@@ -183,6 +234,12 @@ export default function App() {
   const handleRestart = useCallback(() => {
     if (engineRef.current) {
       engineRef.current.restartRun();
+    }
+  }, []);
+
+  const handleFinishFreeDrive = useCallback(() => {
+    if (engineRef.current) {
+      engineRef.current.finishFreeDrive();
     }
   }, []);
 
@@ -255,14 +312,16 @@ export default function App() {
       {screen === 'menu' && (
         <MainMenu
           saveData={saveData}
-          onPlay={handleStartPlay}
+          onPlay={() => handleStartPlay()}
           onOpenGarage={() => handleOpenGarage('overview')}
           onOpenUpgrades={() => handleOpenGarage('upgrade')}
+          onOpenMissions={() => setActiveModal('missions')}
           onOpenDailyRewards={() => setActiveModal('daily')}
           onOpenStats={() => setActiveModal('stats')}
           onOpenSettings={() => setActiveModal('settings')}
           onSelectEnvironment={handleSelectEnvironment}
           onSelectTimeOfDay={handleSelectTimeOfDay}
+          onSelectGameMode={handleSelectGameMode}
         />
       )}
 
@@ -316,6 +375,11 @@ export default function App() {
               <button type="button" className="btn-primary" onClick={handlePauseToggle}>
                 Resume Driving
               </button>
+              {stats.gameMode === 'freedrive' && (
+                <button type="button" className="btn-secondary" onClick={handleFinishFreeDrive}>
+                  Finish & Save Free Drive
+                </button>
+              )}
               <button type="button" className="btn-secondary" onClick={handleRestart}>
                 Restart Run
               </button>
@@ -334,6 +398,15 @@ export default function App() {
           onRetry={handleRestart}
           onOpenGarage={() => handleOpenGarage('overview')}
           onMainMenu={handleReturnToMenu}
+        />
+      )}
+
+      {activeModal === 'missions' && (
+        <MissionsModal
+          saveData={saveData}
+          onSelectMission={handleSelectMission}
+          onStartMissionMode={handleStartMissionMode}
+          onClose={() => setActiveModal(null)}
         />
       )}
 

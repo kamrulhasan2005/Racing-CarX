@@ -7,12 +7,14 @@ import { CoinManager } from './CoinManager';
 import { CollisionSystem } from './CollisionSystem';
 import { GarageStage } from './GarageStage';
 import { getAtmosphereConfig } from './EnvironmentManager';
+import { getGameModeById } from './gameModes';
+import { getMissionById, MISSIONS } from '../missions/missionsData';
 import { InputController } from '../controls/InputController';
 import { getCarById } from '../garage/carCatalog';
 
 /**
  * Core 3D rendering and gameplay engine for Racing-CarX.
- * Step 9 integrates 5 distinct 3D Environments with Day/Evening atmosphere presets.
+ * Step 10 implements all 5 Game Modes and live Mission evaluation.
  */
 export class GameEngine {
   constructor(container, callbacks = {}) {
@@ -23,8 +25,13 @@ export class GameEngine {
     this.isDisposed = false;
 
     this.mode = 'menu'; // 'menu' | 'garage' | 'playing'
+    this.gameMode = 'endless';
+    this.activeMissionId = 'dist_2000';
+    this.completedMissionIds = [];
+
     this.isPaused = false;
     this.isGameOver = false;
+    this.runResultType = 'crash'; // 'crash' | 'timeup' | 'victory'
     this.lastTime = performance.now();
     this.fpsTimer = 0;
     this.frameCount = 0;
@@ -35,12 +42,20 @@ export class GameEngine {
     this.graphicsQuality = callbacks.graphicsQuality || 'high';
 
     this.distanceMeters = 0;
+    this.elapsedSeconds = 0;
+    this.timeTrialRemaining = 75;
     this.nextCoinMilestone = 100;
     this.scoreFloat = 0;
     this.runCoins = 0;
+    this.modeBonusCoins = 0;
+    this.modeBonusXp = 0;
+    this.missionBonusCoins = 0;
+    this.missionBonusXp = 0;
+    this.newlyCompletedMissionIds = [];
     this.maxSpeedKmh = 0;
     this.nearMisses = 0;
     this.crashShakeTimer = 0;
+    this.bumpCooldown = 0;
     this.bonusPopup = null;
     this.bonusPopupTimer = 0;
     this.bonusPopupId = 0;
@@ -144,7 +159,6 @@ export class GameEngine {
       this.environmentId,
       this.timeOfDay
     );
-    // Align road segments around player's current Z
     const baseSegmentZ = Math.round(this.playerCar.position.z / 60) * 60;
     this.roadManager.segments.forEach((seg, idx) => {
       seg.position.z = baseSegmentZ - idx * 60;
@@ -216,9 +230,10 @@ export class GameEngine {
     this.playerCar.setCarConfig(carSpec, customization, upgrades);
   }
 
-  syncSavedOverview(totalCoins, bestDistanceMeters) {
+  syncSavedOverview(totalCoins, bestDistanceMeters, completedMissionIds = []) {
     this.baseTotalCoins = totalCoins;
     this.bestDistanceMeters = bestDistanceMeters;
+    this.completedMissionIds = completedMissionIds;
   }
 
   enterMenuPreview() {
@@ -262,7 +277,10 @@ export class GameEngine {
     this.garageStage.orbitBy(deltaX, deltaY);
   }
 
-  startRace() {
+  startRace(gameMode = 'endless', activeMissionId = 'dist_2000', completedMissionIds = []) {
+    this.gameMode = gameMode;
+    this.activeMissionId = activeMissionId;
+    this.completedMissionIds = [...completedMissionIds];
     this.mode = 'playing';
     this.garageStage.setVisible(false);
     this.setHighwayVisible(true);
@@ -273,7 +291,7 @@ export class GameEngine {
   showBonusPopup(text) {
     this.bonusPopupId += 1;
     this.bonusPopup = { id: this.bonusPopupId, text };
-    this.bonusPopupTimer = 1.3;
+    this.bonusPopupTimer = 1.4;
   }
 
   cycleCamera() {
@@ -288,18 +306,34 @@ export class GameEngine {
     this.emitTelemetry(60, this.getSnapshotCarState());
   }
 
+  finishFreeDrive() {
+    if (this.mode !== 'playing' || this.isGameOver) return;
+    this.isPaused = false;
+    this.triggerRunFinish('victory', 0, 20);
+  }
+
   restartRun() {
+    const modeSpec = getGameModeById(this.gameMode);
     this.mode = 'playing';
     this.garageStage.setVisible(false);
     this.setHighwayVisible(true);
     this.applySceneAtmosphere();
     this.isPaused = false;
     this.isGameOver = false;
+    this.runResultType = 'crash';
     this.crashShakeTimer = 0;
+    this.bumpCooldown = 0;
     this.distanceMeters = 0;
+    this.elapsedSeconds = 0;
+    this.timeTrialRemaining = modeSpec.timeLimitSec || 75;
     this.nextCoinMilestone = 100;
     this.scoreFloat = 0;
     this.runCoins = 0;
+    this.modeBonusCoins = 0;
+    this.modeBonusXp = 0;
+    this.missionBonusCoins = 0;
+    this.missionBonusXp = 0;
+    this.newlyCompletedMissionIds = [];
     this.maxSpeedKmh = 0;
     this.nearMisses = 0;
     this.bonusPopup = null;
@@ -327,42 +361,120 @@ export class GameEngine {
     };
   }
 
+  getMissionProgressInfo() {
+    const mission = getMissionById(this.activeMissionId);
+    const metrics = {
+      distanceMeters: Math.round(this.distanceMeters),
+      maxSpeedKmh: Math.round(this.maxSpeedKmh),
+      runCoins: this.runCoins,
+      elapsedSeconds: Math.floor(this.elapsedSeconds),
+      nearMisses: this.nearMisses,
+      score: Math.floor(this.scoreFloat),
+    };
+    const current = Math.min(mission.target, metrics[mission.metric] || 0);
+    const pct = Math.min(100, Math.round((current / mission.target) * 100));
+    return {
+      title: mission.title,
+      current,
+      target: mission.target,
+      unit: mission.unit,
+      pct,
+    };
+  }
+
+  evaluateMissions() {
+    const metrics = {
+      distanceMeters: this.distanceMeters,
+      maxSpeedKmh: this.maxSpeedKmh,
+      runCoins: this.runCoins,
+      elapsedSeconds: this.elapsedSeconds,
+      nearMisses: this.nearMisses,
+      score: this.scoreFloat,
+    };
+
+    for (const mission of MISSIONS) {
+      const alreadyDone =
+        this.completedMissionIds.includes(mission.id) ||
+        this.newlyCompletedMissionIds.includes(mission.id);
+      const val = metrics[mission.metric] || 0;
+
+      if (val >= mission.target) {
+        if (!alreadyDone) {
+          this.newlyCompletedMissionIds.push(mission.id);
+          this.missionBonusCoins += mission.rewardCoins;
+          this.missionBonusXp += mission.rewardXp;
+          this.showBonusPopup(`MISSION: ${mission.title.toUpperCase()} +$${mission.rewardCoins}`);
+        }
+
+        if (this.gameMode === 'mission' && mission.id === this.activeMissionId) {
+          this.triggerRunFinish('victory', 0, 0);
+          return;
+        }
+      }
+    }
+  }
+
   emitTelemetry(fps, carState) {
     if (!this.onStatsUpdate) return;
     this.onStatsUpdate({
       fps,
+      gameMode: this.gameMode,
       speedKmh: Math.round(carState.speedKmh),
       maxSpeedKmh: Math.round(this.maxSpeedKmh),
       distanceMeters: Math.round(this.distanceMeters),
       distanceKm: (this.distanceMeters / 1000).toFixed(2),
+      elapsedSeconds: Math.floor(this.elapsedSeconds),
+      timeTrialRemaining: Math.max(0, Math.ceil(this.timeTrialRemaining)),
       bestDistanceMeters: Math.round(Math.max(this.bestDistanceMeters, this.distanceMeters)),
       score: Math.floor(this.scoreFloat),
-      coins: this.baseTotalCoins + this.runCoins,
-      runCoins: this.runCoins,
+      coins:
+        this.baseTotalCoins +
+        this.runCoins +
+        this.modeBonusCoins +
+        this.missionBonusCoins,
+      runCoins: this.runCoins + this.modeBonusCoins + this.missionBonusCoins,
       nearMisses: this.nearMisses,
       nitro: Math.round(carState.nitro),
       isNitroActive: carState.isNitroActive,
       isBraking: carState.isBraking,
       isPaused: this.isPaused,
       isGameOver: this.isGameOver,
+      runResultType: this.runResultType,
       cameraMode: this.cameraController.currentMode.label,
       bonusPopup: this.bonusPopup,
+      missionProgress: this.getMissionProgressInfo(),
     });
   }
 
-  triggerCrash() {
+  triggerRunFinish(resultType, bonusCoins = 0, bonusXp = 0) {
+    if (this.isGameOver) return;
     this.isGameOver = true;
-    this.crashShakeTimer = 0.55;
+    this.runResultType = resultType;
+    this.modeBonusCoins = bonusCoins;
+    this.modeBonusXp = bonusXp;
+    if (resultType === 'crash') {
+      this.crashShakeTimer = 0.55;
+    }
+
     const finalStats = {
       distanceMeters: Math.round(this.distanceMeters),
       distanceKm: (this.distanceMeters / 1000).toFixed(2),
       score: Math.floor(this.scoreFloat),
       maxSpeedKmh: Math.round(this.maxSpeedKmh),
       runCoins: this.runCoins,
+      modeBonusCoins: this.modeBonusCoins,
+      modeBonusXp: this.modeBonusXp,
+      missionBonusCoins: this.missionBonusCoins,
+      missionBonusXp: this.missionBonusXp,
+      newlyCompletedMissionIds: [...this.newlyCompletedMissionIds],
       nearMisses: this.nearMisses,
+      resultType,
     };
+
     this.bestDistanceMeters = Math.max(this.bestDistanceMeters, finalStats.distanceMeters);
-    this.baseTotalCoins += this.runCoins;
+    this.baseTotalCoins +=
+      finalStats.runCoins + finalStats.modeBonusCoins + finalStats.missionBonusCoins;
+
     if (this.onGameOver) {
       this.onGameOver(finalStats);
     }
@@ -426,10 +538,15 @@ export class GameEngine {
       }
     }
 
+    if (this.bumpCooldown > 0) {
+      this.bumpCooldown -= dt;
+    }
+
     if (!this.isPaused && !this.isGameOver) {
       const input = this.inputController.getInput();
       carState = this.playerCar.update(input, dt);
       this.distanceMeters += carState.distanceDelta;
+      this.elapsedSeconds += dt;
       this.maxSpeedKmh = Math.max(this.maxSpeedKmh, carState.speedKmh);
 
       const highSpeedBonus = carState.speedKmh >= 160 ? 1.6 : 1.0;
@@ -441,7 +558,9 @@ export class GameEngine {
       }
 
       this.roadManager.update(this.playerCar.position.z);
-      this.trafficManager.update(this.playerCar.position.z, this.distanceMeters, dt);
+      const difficultyDistance =
+        this.gameMode === 'freedrive' ? 0 : this.gameMode === 'challenge' ? this.distanceMeters + 2500 : this.distanceMeters;
+      this.trafficManager.update(this.playerCar.position.z, difficultyDistance, dt);
       const activeTraffic = this.trafficManager.getActiveVehicles();
       this.coinManager.update(this.playerCar.position.z, activeTraffic, dt);
 
@@ -467,7 +586,36 @@ export class GameEngine {
       }
 
       if (collision.crashed) {
-        this.triggerCrash();
+        if (this.gameMode === 'freedrive') {
+          if (this.bumpCooldown <= 0) {
+            this.playerCar.speedKmh = Math.max(40, this.playerCar.speedKmh * 0.45);
+            this.bumpCooldown = 1.0;
+            this.showBonusPopup('FREE DRIVE BUMP — KEEP GOING!');
+          }
+        } else {
+          this.triggerRunFinish('crash', 0, 0);
+        }
+      }
+
+      // Check mode objectives
+      if (!this.isGameOver) {
+        const modeSpec = getGameModeById(this.gameMode);
+        if (this.gameMode === 'timetrial') {
+          this.timeTrialRemaining -= dt;
+          if (this.distanceMeters >= modeSpec.targetDistanceMeters) {
+            this.triggerRunFinish('victory', modeSpec.rewardCoins, modeSpec.rewardXp);
+          } else if (this.timeTrialRemaining <= 0) {
+            this.triggerRunFinish('timeup', 0, 0);
+          }
+        } else if (this.gameMode === 'challenge') {
+          if (this.scoreFloat >= modeSpec.targetScore) {
+            this.triggerRunFinish('victory', modeSpec.rewardCoins, modeSpec.rewardXp);
+          }
+        }
+
+        if (!this.isGameOver) {
+          this.evaluateMissions();
+        }
       }
 
       this.sunLight.position.set(

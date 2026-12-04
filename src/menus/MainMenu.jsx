@@ -6,20 +6,24 @@ import {
   getEnvironmentById,
   TIME_VARIATIONS,
 } from '../game/EnvironmentManager';
+import { GAME_MODES, getGameModeById } from '../game/gameModes';
+import { MISSIONS } from '../missions/missionsData';
 
 /**
- * Premium racing Main Menu with live 3D environment & Day/Evening selector.
+ * Premium racing Main Menu with Game Mode, Environment, Time of Day, and Missions access.
  */
 export function MainMenu({
   saveData,
   onPlay,
   onOpenGarage,
   onOpenUpgrades,
+  onOpenMissions,
   onOpenDailyRewards,
   onOpenStats,
   onOpenSettings,
   onSelectEnvironment,
   onSelectTimeOfDay,
+  onSelectGameMode,
 }) {
   const levelInfo = getLevelInfo(saveData.xp);
   const selectedCar = getCarById(saveData.selectedCarId);
@@ -27,6 +31,8 @@ export function MainMenu({
   const rewardReady = canClaimDailyReward(saveData);
   const bestDistKm = (saveData.bestDistanceMeters / 1000).toFixed(2);
   const activeEnv = getEnvironmentById(saveData.selectedEnvironmentId);
+  const activeMode = getGameModeById(saveData.selectedGameMode);
+  const completedCount = (saveData.completedMissionIds || []).length;
 
   return (
     <div className="main-menu-overlay">
@@ -110,6 +116,35 @@ export function MainMenu({
         </section>
 
         <nav className="menu-actions-panel">
+          {/* Game Mode Selector */}
+          <div className="env-selector-card">
+            <div className="env-selector-head">
+              <div>
+                <span className="env-kicker">GAME MODE</span>
+                <div className="env-active-name">{activeMode.icon} {activeMode.name}</div>
+              </div>
+              <small className="mode-desc-mini">{activeMode.desc}</small>
+            </div>
+
+            <div className="env-chips-row">
+              {GAME_MODES.map((m) => {
+                const active = saveData.selectedGameMode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`env-chip-btn ${active ? 'active' : ''}`}
+                    title={m.desc}
+                    onClick={() => onSelectGameMode(m.id)}
+                  >
+                    <span>{m.icon}</span>
+                    <span>{m.shortName}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Environment & Time of Day Selector */}
           <div className="env-selector-card">
             <div className="env-selector-head">
@@ -152,11 +187,11 @@ export function MainMenu({
           </div>
 
           <button type="button" className="menu-play-btn" onClick={onPlay}>
-            <span>PLAY RACE</span>
+            <span>PLAY {activeMode.shortName.toUpperCase()}</span>
             <small>{activeEnv.name} · {saveData.selectedTimeOfDay === 'day' ? 'Daylight' : 'Evening Sunset'}</small>
           </button>
 
-          <div className="menu-secondary-grid menu-four-grid">
+          <div className="menu-secondary-grid menu-three-grid">
             <button type="button" className="menu-tile-btn" onClick={onOpenGarage}>
               <span className="tile-icon">🏎️</span>
               <span className="tile-title">Garage</span>
@@ -165,26 +200,33 @@ export function MainMenu({
 
             <button type="button" className="menu-tile-btn" onClick={onOpenUpgrades}>
               <span className="tile-icon">🔧</span>
-              <span className="tile-title">Car Upgrade</span>
+              <span className="tile-title">Upgrade</span>
               <span className="tile-sub">Tune & Paint</span>
+            </button>
+
+            <button type="button" className="menu-tile-btn" onClick={onOpenMissions}>
+              <span className="tile-icon">🎯</span>
+              <span className="tile-title">Missions</span>
+              <span className="tile-sub">{completedCount}/{MISSIONS.length} Done</span>
             </button>
 
             <button type="button" className="menu-tile-btn" onClick={onOpenDailyRewards}>
               {rewardReady && <span className="notify-dot" />}
               <span className="tile-icon">🎁</span>
-              <span className="tile-title">Daily Rewards</span>
-              <span className="tile-sub">{rewardReady ? 'Claim Today!' : 'Claimed'}</span>
+              <span className="tile-title">Rewards</span>
+              <span className="tile-sub">{rewardReady ? 'Claim!' : 'Claimed'}</span>
             </button>
 
             <button type="button" className="menu-tile-btn" onClick={onOpenStats}>
               <span className="tile-icon">📊</span>
-              <span className="tile-title">Statistics</span>
+              <span className="tile-title">Stats</span>
               <span className="tile-sub">{saveData.totalRaces} Races</span>
             </button>
 
-            <button type="button" className="menu-tile-btn menu-tile-wide" onClick={onOpenSettings}>
+            <button type="button" className="menu-tile-btn" onClick={onOpenSettings}>
               <span className="tile-icon">⚙️</span>
-              <span className="tile-title">Settings ({saveData.settings.graphics.toUpperCase()} GFX)</span>
+              <span className="tile-title">Settings</span>
+              <span className="tile-sub">{saveData.settings.graphics.toUpperCase()}</span>
             </button>
           </div>
         </nav>
