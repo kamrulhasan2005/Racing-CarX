@@ -1,0 +1,573 @@
+# MASTER DEVELOPMENT PROMPT
+## Project: 3D Ultimate Traffic Racer
+
+Act as a senior 3D game developer, game designer, UI/UX designer, and gameplay engineer.
+
+Your task is to design and develop a complete, professional-quality, 3D car racing and traffic-driving game inspired by the visual references provided.
+
+IMPORTANT: Do not create a static demo, prototype UI, or fake gameplay. Build a genuinely playable game with functional mechanics, interactive menus, vehicle selection, upgrades, traffic AI, scoring, and progression.
+
+The game must work on Android mobile browsers and desktop browsers.
+
+---
+
+# 1. GAME CONCEPT
+
+Create a 3D third-person traffic racing game.
+
+The player drives a sports car on busy roads and highways while avoiding traffic, collecting coins, reaching high speeds, and completing missions.
+
+The camera should stay behind the player's car, slightly elevated, showing the road ahead.
+
+The visual experience should feel like a premium mobile racing game.
+
+Use the uploaded screenshots as visual references for:
+- Camera angle
+- Car garage
+- Vehicle selection
+- Gameplay layout
+- Road environments
+- Traffic placement
+- Speed and distance indicators
+
+Do not directly copy copyrighted game assets. Create an original game identity, UI, vehicles, and environments.
+
+# 2. TECHNOLOGY STACK
+
+Use the following technologies:
+
+- Three.js for 3D rendering.
+- React for UI and menu systems.
+- Vite for development and building.
+- JavaScript or TypeScript.
+- CSS for responsive interface.
+- Web Audio API for sound effects.
+- LocalStorage or IndexedDB for saving game progress.
+
+Use appropriate 3D models, textures, lighting, shadows, and particle effects.
+
+Organize the code into clean, reusable components and modules.
+
+# 3. MAIN MENU
+
+Create a professional main menu.
+
+Include:
+
+- Play
+- Garage
+- Car Upgrade
+- Missions
+- Daily Rewards
+- Settings
+- Statistics
+
+Display:
+- Player level
+- Total coins
+- Selected car
+- Best distance
+- Total score
+
+Use a premium racing-game interface with dark backgrounds, metallic details, blue highlights, and attractive animations.
+
+# 4. GARAGE AND CAR SELECTION
+
+Create a fully interactive 3D car garage.
+
+Show the selected car in the center.
+
+The player can rotate the camera around the car and inspect it from different angles.
+
+Add left and right navigation arrows to switch between vehicles.
+
+Every vehicle must have:
+- Unique 3D model
+- Unique paint color
+- Different performance statistics
+- Different price
+- Unlock requirements
+
+Include different vehicle categories:
+
+1. Sports Cars
+2. Supercars
+3. Hypercars
+4. SUVs
+5. Muscle Cars
+6. Premium Cars
+
+Start with at least 10 vehicles, using available suitable 3D assets.
+
+If a premium 3D model is unavailable, create a visually convincing alternative. Never leave empty placeholders.
+
+Vehicle statistics:
+- Top Speed
+- Acceleration
+- Handling
+- Braking
+
+Include:
+- Select Car
+- Buy Car
+- Upgrade
+- Change Color
+- Back
+
+Locked vehicles should show their unlock requirements and prices.
+
+# 5. CAR CUSTOMIZATION
+
+Allow players to customize:
+
+- Body paint
+- Wheel color
+- Rim design
+- Window tint
+- Spoiler
+- Neon underglow
+
+Create a color picker with multiple colors.
+
+Customization should visibly change the actual 3D vehicle.
+
+Save customization choices.
+
+# 6. UPGRADE SYSTEM
+
+Create a functional vehicle upgrade system.
+
+Four main upgrade categories:
+
+1. Engine
+2. Turbo
+3. Handling
+4. Brakes
+
+Each category should have multiple upgrade levels.
+
+Upgrades must:
+- Cost in-game coins.
+- Improve the corresponding performance.
+- Update vehicle statistics.
+- Persist after closing the game.
+
+Show before-and-after statistics.
+
+# 7. GAMEPLAY SYSTEM
+
+This is the most important part.
+
+Create a fully playable 3D endless traffic racing game.
+
+Camera:
+- Third-person rear camera.
+- Slightly elevated perspective.
+- Smooth camera follow.
+- Dynamic camera movement at high speeds.
+
+Road:
+- Multiple driving lanes.
+- Road markings.
+- Realistic asphalt textures.
+- Roadside objects.
+- Barriers and streetlights.
+- Buildings and environmental details.
+
+Player car:
+- Smooth steering.
+- Acceleration.
+- Braking.
+- Collision detection.
+- Speed-based visual effects.
+- Realistic vehicle movement and suspension.
+
+The road and environment should move naturally to create an endless driving experience.
+
+# 8. TRAFFIC AI
+
+Generate different AI vehicles on the road.
+
+Traffic should include:
+- Cars
+- Taxis
+- Buses
+- Trucks
+- Vans
+- Police vehicles
+
+Traffic AI must:
+- Spawn at different distances.
+- Use different lanes.
+- Have different speeds.
+- Move naturally.
+- Avoid spawning directly on top of the player.
+- Create challenging but fair situations.
+
+Increase traffic difficulty as the player's distance increases.
+
+Collision with traffic should have consequences.
+
+# 9. GAME CONTROLS
+
+Mobile controls:
+
+Create large, comfortable touch controls.
+
+Left button:
+Steer left.
+
+Right button:
+Steer right.
+
+Accelerator:
+Increase speed.
+
+Brake:
+Reduce speed.
+
+Nitro:
+Temporary speed boost.
+
+Desktop controls:
+
+- A / Left Arrow: Steer Left
+- D / Right Arrow: Steer Right
+- W / Up Arrow: Accelerate
+- S / Down Arrow: Brake
+- Space: Nitro
+- ESC: Pause
+
+Support touch, mouse, and keyboard input.
+
+Controls must respond smoothly and continuously while pressed.
+
+# 10. GAME HUD
+
+During gameplay display:
+
+Top left:
+- Distance
+- Mission progress
+
+Top right:
+- Score
+- Current speed (km/h)
+
+Bottom left:
+- Brake control
+- Steering control
+
+Bottom right:
+- Accelerator
+- Nitro
+
+Also display:
+- Coin counter
+- Nitro meter
+- Pause button
+
+The HUD must remain readable on mobile screens.
+
+Use a clean racing-game style interface.
+
+# 11. GAME ENVIRONMENTS
+
+Create at least five visually different environments.
+
+Environment 1: Modern City
+- Tall buildings
+- Traffic lights
+- Sidewalks
+- City roads
+
+Environment 2: Countryside
+- Green fields
+- Trees
+- Farms
+- Train tracks
+- Rural roads
+
+Environment 3: Suspension Bridge
+- Large bridge structures
+- Water on both sides
+- Bridge cables
+- Heavy traffic
+
+Environment 4: Coastal Highway
+- Ocean
+- Mountains
+- Palm trees
+- Curved roads
+
+Environment 5: Mountain Highway
+- Mountains
+- Tunnels
+- Rock formations
+- Dangerous curves
+
+Each environment should have its own atmosphere, lighting, road design, and scenery.
+
+Add day and evening variations.
+
+# 12. GAME MODES
+
+Implement these game modes:
+
+1. Endless Traffic
+   Drive as far as possible without crashing.
+
+2. Time Trial
+   Reach a target distance before time runs out.
+
+3. Mission Mode
+   Complete specific driving objectives.
+
+4. Free Drive
+   Drive freely and explore the environment.
+
+5. Traffic Challenge
+   Avoid traffic and achieve a target score.
+
+Every mode should have working gameplay, not just menu buttons.
+
+# 13. COIN AND REWARD SYSTEM
+
+Players can collect coins during gameplay.
+
+Award coins for:
+- Distance travelled
+- Near misses
+- High speed
+- Missions completed
+- Daily rewards
+
+Add a functional reward system.
+
+Coins can be used to:
+- Buy vehicles
+- Upgrade vehicles
+- Customize vehicles
+
+Save all progress.
+
+# 14. MISSION SYSTEM
+
+Add different missions, for example:
+
+- Drive 2,000 meters.
+- Reach 200 km/h.
+- Collect 100 coins.
+- Avoid traffic for 60 seconds.
+- Perform 10 near misses.
+- Complete a mission without crashing.
+
+Show mission progress.
+
+Give coins and XP when missions are completed.
+
+# 15. GAME OVER SCREEN
+
+When the player crashes, show an attractive Game Over screen.
+
+Display:
+- Total distance
+- Final score
+- Maximum speed
+- Coins earned
+- XP earned
+- Best distance
+
+Buttons:
+- Retry
+- Garage
+- Main Menu
+
+Allow players to restart immediately.
+
+# 16. SOUND AND VISUAL EFFECTS
+
+Add:
+- Engine sound
+- Acceleration sound
+- Braking sound
+- Nitro sound
+- Collision sound
+- Coin collection sound
+- Button interaction sounds
+
+Visual effects:
+- Tire smoke
+- Nitro flames
+- Motion blur
+- Speed lines
+- Collision particles
+- Headlights
+- Brake lights
+
+Add smooth transitions and polished animations.
+
+# 17. GRAPHICS QUALITY
+
+The game must look visually attractive and modern.
+
+Use:
+- Realistic 3D vehicle models.
+- PBR materials where available.
+- Directional lighting.
+- Ambient lighting.
+- Shadows.
+- Environment fog.
+- Road reflections where practical.
+- High-quality textures.
+
+Do not sacrifice mobile performance for unnecessary graphical effects.
+
+Provide graphics settings:
+
+- Low
+- Medium
+- High
+
+Automatically adapt rendering quality based on device performance where practical.
+
+# 18. SAVE SYSTEM
+
+Save the following information:
+
+- Player level
+- Coins
+- XP
+- Owned vehicles
+- Selected vehicle
+- Vehicle upgrades
+- Customization
+- Completed missions
+- Best scores
+- Game settings
+
+Progress must remain available after refreshing or reopening the browser.
+
+# 19. RESPONSIVE DESIGN
+
+The game must support:
+
+- Android phones
+- iPhones
+- Tablets
+- Desktop computers
+- Different screen sizes
+
+The 3D gameplay area should use the available screen space effectively.
+
+On mobile:
+- Landscape gameplay is preferred.
+- Support landscape orientation.
+- Display a rotate-device message when portrait mode makes gameplay impractical.
+- Keep controls accessible and properly positioned.
+
+On desktop:
+- Support keyboard controls.
+- Use a larger gameplay viewport.
+
+# 20. PERFORMANCE OPTIMIZATION
+
+Target smooth gameplay, ideally 60 FPS on capable devices.
+
+Implement:
+- Object pooling for traffic.
+- Efficient geometry management.
+- Texture optimization.
+- Level-of-detail techniques where appropriate.
+- Efficient collision detection.
+- Proper cleanup of unused objects.
+- Mobile-friendly rendering.
+
+Avoid unnecessary memory usage.
+
+Do not continuously create new traffic objects without removing or reusing old ones.
+
+# 21. PROJECT ARCHITECTURE
+
+Organize the project professionally.
+
+Suggested structure:
+
+src/
+  components/
+  game/
+    GameEngine
+    PlayerCar
+    TrafficManager
+    RoadManager
+    CollisionSystem
+    CameraController
+    EnvironmentManager
+    ScoreManager
+    AudioManager
+  garage/
+  upgrades/
+  missions/
+  menus/
+  controls/
+  storage/
+  styles/
+  assets/
+
+Keep gameplay logic separate from UI logic.
+
+Use reusable functions and components.
+
+# 22. DEVELOPMENT RULES
+
+Follow these rules strictly:
+
+1. First inspect the existing project folder.
+2. Do not delete existing working code without a reason.
+3. Build the game in manageable development phases.
+4. Do not create buttons that do nothing.
+5. Do not use fake gameplay or static screenshots as the actual game.
+6. All major features must work.
+7. If an asset is unavailable, create a suitable alternative.
+8. Do not stop after building the main menu.
+9. Test actual driving, steering, acceleration, braking, collisions, and scoring.
+10. Fix console errors and broken functionality.
+11. Make sure the project runs locally.
+12. Provide clear instructions for running and building the game.
+
+# 23. DEVELOPMENT PHASES
+
+Build in the following order:
+
+Phase 1:
+Project setup, 3D rendering, camera, road, player car, and basic driving.
+
+Phase 2:
+Mobile controls, keyboard controls, traffic AI, collision detection, and gameplay HUD.
+
+Phase 3:
+Garage, vehicle selection, car customization, and upgrade system.
+
+Phase 4:
+Different environments, game modes, missions, and rewards.
+
+Phase 5:
+Sound, visual effects, animations, and graphics optimization.
+
+Phase 6:
+Save system, responsive design, testing, and bug fixing.
+
+IMPORTANT:
+After each phase, test the functionality before proceeding.
+
+Do not build all features as disconnected UI screens. Integrate everything into one working game.
+
+# FINAL OBJECTIVE
+
+Deliver a complete, polished, original 3D Traffic Racing Game.
+
+The result should feel like a professional mobile racing game, with a beautiful 3D garage, multiple vehicles, exciting traffic gameplay, different environments, smooth controls, and a complete progression system.
+
+Prioritize actual playable gameplay first, then expand the graphics and features.
+
+Start by inspecting the project and implementing Phase 1. Continue through all phases until the complete game is functional.
