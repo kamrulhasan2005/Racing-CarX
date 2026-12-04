@@ -2,11 +2,34 @@ import * as THREE from 'three';
 import { RoadManager } from './RoadManager';
 import { CameraController } from './CameraController';
 import { PlayerCar } from './PlayerCar';
+import { TrafficManager } from './TrafficManager';
+import { CoinManager } from './CoinManager';
+import { CollisionSystem } from './CollisionSystem';
 import { InputController } from '../controls/InputController';
+
+const BEST_DIST_KEY = 'racing_carx_best_distance_m';
+const TOTAL_COINS_KEY = 'racing_carx_total_coins';
+
+function readNumberStorage(key, fallback = 0) {
+  try {
+    const val = Number(localStorage.getItem(key));
+    return Number.isFinite(val) ? val : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeNumberStorage(key, val) {
+  try {
+    localStorage.setItem(key, String(Math.floor(val)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 /**
  * Core 3D rendering and gameplay engine for Racing-CarX.
- * Step 4 adds camera mode cycling, live score/coin accumulation, and touch control hooks.
+ * Step 5 integrates TrafficManager, CoinManager, CollisionSystem, Near Misses, and Crash/Game Over.
  */
 export class GameEngine {
   constructor(container, onStatsUpdate) {
@@ -15,6 +38,7 @@ export class GameEngine {
     this.animationFrameId = null;
     this.isDisposed = false;
     this.isPaused = false;
+    this.isGameOver = false;
     this.lastTime = performance.now();
     this.fpsTimer = 0;
     this.frameCount = 0;
@@ -22,8 +46,15 @@ export class GameEngine {
     this.distanceMeters = 0;
     this.nextCoinMilestone = 100;
     this.scoreFloat = 0;
-    this.coins = 0;
+    this.runCoins = 0;
+    this.totalCoins = readNumberStorage(TOTAL_COINS_KEY, 0);
+    this.bestDistanceMeters = readNumberStorage(BEST_DIST_KEY, 0);
     this.maxSpeedKmh = 0;
+    this.nearMisses = 0;
+    this.crashShakeTimer = 0;
+    this.bonusPopup = null;
+    this.bonusPopupTimer = 0;
+    this.bonusPopupId = 0;
 
     // Scene & daytime sky
     this.scene = new THREE.Scene();
@@ -52,6 +83,9 @@ export class GameEngine {
     this.roadManager = new RoadManager(this.scene, maxAnisotropy);
     this.cameraController = new CameraController(this.camera);
     this.playerCar = new PlayerCar(this.scene);
+    this.trafficManager = new TrafficManager(this.scene);
+    this.coinManager = new CoinManager(this.scene);
+    this.collisionSystem = new CollisionSystem();
     this.inputController = new InputController(
       () => this.togglePause(),
       () => this.cycleCamera()
@@ -89,49 +123,65 @@ export class GameEngine {
     this.scene.add(this.sunLight.target);
   }
 
+  showBonusPopup(text) {
+    this.bonusPopupId += 1;
+    this.bonusPopup = { id: this.bonusPopupId, text };
+    this.bonusPopupTimer = 1.3;
+  }
+
+  addCoins(amount) {
+    this.runCoins += amount;
+    this.totalCoins += amount;
+    writeNumberStorage(TOTAL_COINS_KEY, this.totalCoins);
+  }
+
   cycleCamera() {
     this.cameraController.cycleMode();
-    this.emitTelemetry(60, {
-      speedKmh: this.playerCar.speedKmh,
-      nitro: this.playerCar.nitro,
-      isNitroActive: this.playerCar.isNitroActive,
-      isBraking: this.playerCar.isBraking,
-    });
+    this.emitTelemetry(60, this.getSnapshotCarState());
   }
 
   togglePause() {
+    if (this.isGameOver) return;
     this.isPaused = !this.isPaused;
     this.lastTime = performance.now();
-    this.emitTelemetry(60, {
-      speedKmh: this.playerCar.speedKmh,
-      nitro: this.playerCar.nitro,
-      isNitroActive: false,
-      isBraking: false,
-    });
+    this.emitTelemetry(60, this.getSnapshotCarState());
   }
 
   restartRun() {
     this.isPaused = false;
+    this.isGameOver = false;
+    this.crashShakeTimer = 0;
     this.distanceMeters = 0;
     this.nextCoinMilestone = 100;
     this.scoreFloat = 0;
-    this.coins = 0;
+    this.runCoins = 0;
     this.maxSpeedKmh = 0;
+    this.nearMisses = 0;
+    this.bonusPopup = null;
+    this.bonusPopupTimer = 0;
+
     this.playerCar.reset();
+    this.trafficManager.reset();
+    this.coinManager.reset();
     this.roadManager.dispose();
     const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
     this.roadManager = new RoadManager(this.scene, maxAnisotropy);
     this.lastTime = performance.now();
-    this.emitTelemetry(60, {
-      speedKmh: this.playerCar.speedKmh,
-      nitro: this.playerCar.nitro,
-      isNitroActive: false,
-      isBraking: false,
-    });
+    this.emitTelemetry(60, this.getSnapshotCarState());
   }
 
   setTouchControl(control, active) {
     this.inputController.setTouchState(control, active);
+  }
+
+  getSnapshotCarState() {
+    return {
+      speedKmh: this.playerCar.speedKmh,
+      nitro: this.playerCar.nitro,
+      isNitroActive: this.playerCar.isNitroActive,
+      isBraking: this.playerCar.isBraking,
+      steerFactor: this.playerCar.steerFactor,
+    };
   }
 
   emitTelemetry(fps, carState) {
@@ -142,14 +192,29 @@ export class GameEngine {
       maxSpeedKmh: Math.round(this.maxSpeedKmh),
       distanceMeters: Math.round(this.distanceMeters),
       distanceKm: (this.distanceMeters / 1000).toFixed(2),
+      bestDistanceMeters: Math.round(this.bestDistanceMeters),
       score: Math.floor(this.scoreFloat),
-      coins: this.coins,
+      coins: this.totalCoins,
+      runCoins: this.runCoins,
+      nearMisses: this.nearMisses,
       nitro: Math.round(carState.nitro),
       isNitroActive: carState.isNitroActive,
       isBraking: carState.isBraking,
       isPaused: this.isPaused,
+      isGameOver: this.isGameOver,
       cameraMode: this.cameraController.currentMode.label,
+      bonusPopup: this.bonusPopup,
     });
+  }
+
+  triggerCrash() {
+    this.isGameOver = true;
+    this.crashShakeTimer = 0.55;
+    if (this.distanceMeters > this.bestDistanceMeters) {
+      this.bestDistanceMeters = this.distanceMeters;
+      writeNumberStorage(BEST_DIST_KEY, this.bestDistanceMeters);
+    }
+    this.emitTelemetry(60, this.getSnapshotCarState());
   }
 
   handleResize() {
@@ -168,31 +233,58 @@ export class GameEngine {
     const dt = Math.min((now - this.lastTime) / 1000, 0.05);
     this.lastTime = now;
 
-    let carState = {
-      speedKmh: this.playerCar.speedKmh,
-      nitro: this.playerCar.nitro,
-      isNitroActive: this.playerCar.isNitroActive,
-      isBraking: this.playerCar.isBraking,
-      steerFactor: this.playerCar.steerFactor,
-    };
+    let carState = this.getSnapshotCarState();
 
-    if (!this.isPaused) {
+    if (this.bonusPopupTimer > 0) {
+      this.bonusPopupTimer -= dt;
+      if (this.bonusPopupTimer <= 0) {
+        this.bonusPopup = null;
+      }
+    }
+
+    if (!this.isPaused && !this.isGameOver) {
       const input = this.inputController.getInput();
       carState = this.playerCar.update(input, dt);
       this.distanceMeters += carState.distanceDelta;
       this.maxSpeedKmh = Math.max(this.maxSpeedKmh, carState.speedKmh);
 
-      // High-speed bonus multiplier for score
       const highSpeedBonus = carState.speedKmh >= 160 ? 1.6 : 1.0;
       this.scoreFloat += carState.distanceDelta * 1.5 * highSpeedBonus;
 
-      // Award coins every 100m driven
       while (this.distanceMeters >= this.nextCoinMilestone) {
-        this.coins += carState.speedKmh >= 160 ? 10 : 5;
+        this.addCoins(carState.speedKmh >= 160 ? 10 : 5);
         this.nextCoinMilestone += 100;
       }
 
       this.roadManager.update(this.playerCar.position.z);
+      this.trafficManager.update(this.playerCar.position.z, this.distanceMeters, dt);
+      const activeTraffic = this.trafficManager.getActiveVehicles();
+      this.coinManager.update(this.playerCar.position.z, activeTraffic, dt);
+
+      const activeCoins = this.coinManager.getActiveCoins();
+      const collision = this.collisionSystem.check(
+        this.playerCar.position,
+        carState.speedKmh,
+        activeTraffic,
+        activeCoins,
+        (coin) => this.coinManager.collect(coin)
+      );
+
+      if (collision.coinsPicked > 0) {
+        this.addCoins(collision.coinsPicked * 10);
+        this.scoreFloat += collision.coinsPicked * 50;
+      }
+
+      if (collision.nearMissCount > 0) {
+        this.nearMisses += collision.nearMissCount;
+        this.addCoins(collision.nearMissCount * 5);
+        this.scoreFloat += collision.nearMissCount * 150;
+        this.showBonusPopup(`NEAR MISS! +${collision.nearMissCount * 5} COINS`);
+      }
+
+      if (collision.crashed) {
+        this.triggerCrash();
+      }
 
       this.sunLight.position.set(
         this.playerCar.position.x + 16,
@@ -207,6 +299,11 @@ export class GameEngine {
         carState.steerFactor,
         dt
       );
+    } else if (this.isGameOver && this.crashShakeTimer > 0) {
+      this.crashShakeTimer -= dt;
+      const shake = this.crashShakeTimer * 0.45;
+      this.camera.position.x += (Math.random() - 0.5) * shake;
+      this.camera.position.y += (Math.random() - 0.5) * shake;
     }
 
     this.frameCount += 1;
@@ -229,6 +326,8 @@ export class GameEngine {
     window.removeEventListener('resize', this.handleResize);
     this.inputController.dispose();
     this.playerCar.dispose();
+    this.trafficManager.dispose();
+    this.coinManager.dispose();
     this.roadManager.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {

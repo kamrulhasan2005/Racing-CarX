@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameCanvas } from './components/GameCanvas';
 import { GameplayHUD } from './components/GameplayHUD';
+import { GameOverModal } from './components/GameOverModal';
 import { TouchControls } from './controls/TouchControls';
 
 export default function App() {
@@ -12,13 +13,18 @@ export default function App() {
     maxSpeedKmh: 45,
     distanceMeters: 0,
     distanceKm: '0.00',
+    bestDistanceMeters: 0,
     score: 0,
     coins: 0,
+    runCoins: 0,
+    nearMisses: 0,
     nitro: 100,
     isNitroActive: false,
     isBraking: false,
     isPaused: false,
+    isGameOver: false,
     cameraMode: 'Chase',
+    bonusPopup: null,
   });
 
   const handleStatsUpdate = useCallback((nextStats) => {
@@ -53,6 +59,18 @@ export default function App() {
     }
   }, []);
 
+  // Allow pressing R to retry immediately on Game Over
+  useEffect(() => {
+    if (!stats.isGameOver) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key.toLowerCase() === 'r') {
+        handleRestart();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stats.isGameOver, handleRestart]);
+
   return (
     <main className="app-shell">
       <GameCanvas
@@ -69,7 +87,7 @@ export default function App() {
           onToggleTouchControls={() => setShowTouchControls((prev) => !prev)}
         />
 
-        {showTouchControls && (
+        {showTouchControls && !stats.isGameOver && !stats.isPaused && (
           <TouchControls
             onControlChange={handleTouchControl}
             isNitroActive={stats.isNitroActive}
@@ -79,7 +97,7 @@ export default function App() {
         )}
       </div>
 
-      {stats.isPaused && (
+      {stats.isPaused && !stats.isGameOver && (
         <div className="pause-backdrop">
           <div className="pause-modal">
             <h2>Game Paused</h2>
@@ -96,6 +114,10 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {stats.isGameOver && (
+        <GameOverModal stats={stats} onRetry={handleRestart} />
       )}
     </main>
   );
