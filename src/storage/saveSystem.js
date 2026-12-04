@@ -1,3 +1,9 @@
+import {
+  getUpgradeCost,
+  MAX_UPGRADE_LEVEL,
+  UPGRADE_CATEGORIES,
+} from '../upgrades/upgradeConfig';
+
 const SAVE_KEY = 'racing_carx_save_v1';
 const LEGACY_BEST_DIST_KEY = 'racing_carx_best_distance_m';
 const LEGACY_COINS_KEY = 'racing_carx_total_coins';
@@ -170,4 +176,61 @@ export function selectVehicle(saveData, carId) {
   };
   persistSaveData(updated);
   return updated;
+}
+
+export function upgradeVehiclePart(saveData, carId, partKey) {
+  if (!saveData.ownedCarIds.includes(carId)) {
+    return { ok: false, reason: 'Buy this car first', saveData };
+  }
+  const category = UPGRADE_CATEGORIES.find((c) => c.key === partKey);
+  if (!category) return { ok: false, reason: 'Invalid part', saveData };
+
+  const currentUpgrades = saveData.carUpgrades[carId] || {};
+  const currentLvl = currentUpgrades[partKey] || 0;
+  if (currentLvl >= MAX_UPGRADE_LEVEL) {
+    return { ok: false, reason: 'Max level reached', saveData };
+  }
+
+  const cost = getUpgradeCost(category, currentLvl);
+  if (saveData.coins < cost) {
+    return { ok: false, reason: `Need $${cost} coins`, saveData };
+  }
+
+  const updated = {
+    ...saveData,
+    coins: saveData.coins - cost,
+    carUpgrades: {
+      ...saveData.carUpgrades,
+      [carId]: {
+        ...currentUpgrades,
+        [partKey]: currentLvl + 1,
+      },
+    },
+  };
+  persistSaveData(updated);
+  return { ok: true, saveData: updated };
+}
+
+export function applyCarCustomization(saveData, carId, patch, cost = 0) {
+  if (!saveData.ownedCarIds.includes(carId)) {
+    return { ok: false, reason: 'Buy this car first', saveData };
+  }
+  if (saveData.coins < cost) {
+    return { ok: false, reason: `Need $${cost} coins`, saveData };
+  }
+
+  const existing = saveData.carCustomizations[carId] || {};
+  const updated = {
+    ...saveData,
+    coins: saveData.coins - cost,
+    carCustomizations: {
+      ...saveData.carCustomizations,
+      [carId]: {
+        ...existing,
+        ...patch,
+      },
+    },
+  };
+  persistSaveData(updated);
+  return { ok: true, saveData: updated };
 }

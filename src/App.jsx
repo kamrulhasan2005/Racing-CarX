@@ -10,6 +10,7 @@ import { SettingsModal } from './menus/SettingsModal';
 import { GarageView } from './garage/GarageView';
 import { getCarById } from './garage/carCatalog';
 import {
+  applyCarCustomization,
   buyVehicle,
   claimDailyReward,
   createDefaultSave,
@@ -17,12 +18,14 @@ import {
   persistSaveData,
   recordRunProgress,
   selectVehicle,
+  upgradeVehiclePart,
 } from './storage/saveSystem';
 
 export default function App() {
   const engineRef = useRef(null);
   const [saveData, setSaveData] = useState(() => loadSaveData());
   const [screen, setScreen] = useState('menu'); // 'menu' | 'garage' | 'playing'
+  const [garageInitialTab, setGarageInitialTab] = useState('overview');
   const [activeModal, setActiveModal] = useState(null); // 'daily' | 'stats' | 'settings' | null
   const [lastXpEarned, setLastXpEarned] = useState(0);
 
@@ -62,7 +65,6 @@ export default function App() {
     engineRef.current = engine;
   }, []);
 
-  // Sync saved car, settings & totals to engine whenever saveData changes
   useEffect(() => {
     if (!engineRef.current) return;
     const selectedCar = getCarById(saveData.selectedCarId);
@@ -81,15 +83,19 @@ export default function App() {
     }
   }, []);
 
-  const handleOpenGarage = useCallback(() => {
-    setActiveModal(null);
-    setScreen('garage');
-    if (engineRef.current) {
-      const selectedCar = getCarById(saveData.selectedCarId);
-      const custom = saveData.carCustomizations[selectedCar.id] || {};
-      engineRef.current.enterGarage(selectedCar, custom);
-    }
-  }, [saveData.selectedCarId, saveData.carCustomizations]);
+  const handleOpenGarage = useCallback(
+    (tab = 'overview') => {
+      setActiveModal(null);
+      setGarageInitialTab(tab);
+      setScreen('garage');
+      if (engineRef.current) {
+        const selectedCar = getCarById(saveData.selectedCarId);
+        const custom = saveData.carCustomizations[selectedCar.id] || {};
+        engineRef.current.enterGarage(selectedCar, custom);
+      }
+    },
+    [saveData.selectedCarId, saveData.carCustomizations]
+  );
 
   const handleReturnToMenu = useCallback(() => {
     setScreen('menu');
@@ -105,18 +111,45 @@ export default function App() {
     }
   }, []);
 
-  const handleBuyCar = useCallback((carSpec) => {
-    let res = { ok: false, reason: 'Failed', saveData };
-    setSaveData((prev) => {
-      res = buyVehicle(prev, carSpec);
-      return res.saveData;
-    });
-    return res;
-  }, [saveData]);
+  const handleBuyCar = useCallback(
+    (carSpec) => {
+      let res = { ok: false, reason: 'Failed', saveData };
+      setSaveData((prev) => {
+        res = buyVehicle(prev, carSpec);
+        return res.saveData;
+      });
+      return res;
+    },
+    [saveData]
+  );
 
   const handleSelectCar = useCallback((carId) => {
     setSaveData((prev) => selectVehicle(prev, carId));
   }, []);
+
+  const handleUpgradePart = useCallback(
+    (carId, partKey) => {
+      let res = { ok: false, reason: 'Failed', saveData };
+      setSaveData((prev) => {
+        res = upgradeVehiclePart(prev, carId, partKey);
+        return res.saveData;
+      });
+      return res;
+    },
+    [saveData]
+  );
+
+  const handleApplyCustomization = useCallback(
+    (carId, patch, cost) => {
+      let res = { ok: false, reason: 'Failed', saveData };
+      setSaveData((prev) => {
+        res = applyCarCustomization(prev, carId, patch, cost);
+        return res.saveData;
+      });
+      return res;
+    },
+    [saveData]
+  );
 
   const handlePauseToggle = useCallback(() => {
     if (engineRef.current) {
@@ -204,7 +237,8 @@ export default function App() {
         <MainMenu
           saveData={saveData}
           onPlay={handleStartPlay}
-          onOpenGarage={handleOpenGarage}
+          onOpenGarage={() => handleOpenGarage('overview')}
+          onOpenUpgrades={() => handleOpenGarage('upgrade')}
           onOpenDailyRewards={() => setActiveModal('daily')}
           onOpenStats={() => setActiveModal('stats')}
           onOpenSettings={() => setActiveModal('settings')}
@@ -214,9 +248,12 @@ export default function App() {
       {screen === 'garage' && (
         <GarageView
           saveData={saveData}
+          initialTab={garageInitialTab}
           onPreviewCar={handlePreviewGarageCar}
           onSelectCar={handleSelectCar}
           onBuyCar={handleBuyCar}
+          onUpgradePart={handleUpgradePart}
+          onApplyCustomization={handleApplyCustomization}
           onBack={handleReturnToMenu}
           onDragStart={() => engineRef.current?.setGarageDragging(true)}
           onDragMove={(dx, dy) => engineRef.current?.orbitGarage(dx, dy)}
@@ -274,7 +311,7 @@ export default function App() {
           stats={stats}
           lastXpEarned={lastXpEarned}
           onRetry={handleRestart}
-          onOpenGarage={handleOpenGarage}
+          onOpenGarage={() => handleOpenGarage('overview')}
           onMainMenu={handleReturnToMenu}
         />
       )}

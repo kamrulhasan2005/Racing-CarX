@@ -1,5 +1,6 @@
 import { getCarById } from '../garage/carCatalog';
 import { canClaimDailyReward, getLevelInfo } from '../storage/saveSystem';
+import { getEffectiveCarStats } from '../upgrades/upgradeConfig';
 
 /**
  * Premium racing Main Menu rendered over the live 3D background.
@@ -8,12 +9,14 @@ export function MainMenu({
   saveData,
   onPlay,
   onOpenGarage,
+  onOpenUpgrades,
   onOpenDailyRewards,
   onOpenStats,
   onOpenSettings,
 }) {
   const levelInfo = getLevelInfo(saveData.xp);
   const selectedCar = getCarById(saveData.selectedCarId);
+  const effectiveStats = getEffectiveCarStats(selectedCar, saveData.carUpgrades[selectedCar.id] || {});
   const rewardReady = canClaimDailyReward(saveData);
   const bestDistKm = (saveData.bestDistanceMeters / 1000).toFixed(2);
 
@@ -66,34 +69,34 @@ export function MainMenu({
               <div className="stat-track">
                 <div
                   className="stat-fill"
-                  style={{ width: `${Math.min(100, Math.round((selectedCar.stats.topSpeed / 360) * 100))}%` }}
+                  style={{ width: `${Math.min(100, Math.round((effectiveStats.topSpeed / 400) * 100))}%` }}
                 />
               </div>
-              <strong>{selectedCar.stats.topSpeed}</strong>
+              <strong>{effectiveStats.topSpeed}</strong>
             </div>
 
             <div className="stat-bar-row">
               <span>ACCEL</span>
               <div className="stat-track">
-                <div className="stat-fill" style={{ width: `${selectedCar.stats.acceleration}%` }} />
+                <div className="stat-fill" style={{ width: `${effectiveStats.acceleration}%` }} />
               </div>
-              <strong>{selectedCar.stats.acceleration}</strong>
+              <strong>{effectiveStats.acceleration}</strong>
             </div>
 
             <div className="stat-bar-row">
               <span>HANDLING</span>
               <div className="stat-track">
-                <div className="stat-fill" style={{ width: `${selectedCar.stats.handling}%` }} />
+                <div className="stat-fill" style={{ width: `${effectiveStats.handling}%` }} />
               </div>
-              <strong>{selectedCar.stats.handling}</strong>
+              <strong>{effectiveStats.handling}</strong>
             </div>
 
             <div className="stat-bar-row">
               <span>BRAKING</span>
               <div className="stat-track">
-                <div className="stat-fill" style={{ width: `${selectedCar.stats.braking}%` }} />
+                <div className="stat-fill" style={{ width: `${effectiveStats.braking}%` }} />
               </div>
-              <strong>{selectedCar.stats.braking}</strong>
+              <strong>{effectiveStats.braking}</strong>
             </div>
           </div>
         </section>
@@ -111,6 +114,12 @@ export function MainMenu({
               <span className="tile-sub">{saveData.ownedCarIds.length}/10 Cars</span>
             </button>
 
+            <button type="button" className="menu-tile-btn" onClick={onOpenUpgrades}>
+              <span className="tile-icon">🔧</span>
+              <span className="tile-title">Car Upgrade</span>
+              <span className="tile-sub">Tune & Paint</span>
+            </button>
+
             <button type="button" className="menu-tile-btn" onClick={onOpenDailyRewards}>
               {rewardReady && <span className="notify-dot" />}
               <span className="tile-icon">🎁</span>
@@ -124,10 +133,9 @@ export function MainMenu({
               <span className="tile-sub">{saveData.totalRaces} Races</span>
             </button>
 
-            <button type="button" className="menu-tile-btn" onClick={onOpenSettings}>
+            <button type="button" className="menu-tile-btn menu-tile-wide" onClick={onOpenSettings}>
               <span className="tile-icon">⚙️</span>
-              <span className="tile-title">Settings</span>
-              <span className="tile-sub">{saveData.settings.graphics.toUpperCase()} GFX</span>
+              <span className="tile-title">Settings ({saveData.settings.graphics.toUpperCase()} GFX)</span>
             </button>
           </div>
         </nav>

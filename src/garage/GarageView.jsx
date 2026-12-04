@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { CAR_CATALOG } from './carCatalog';
 import { getLevelInfo } from '../storage/saveSystem';
+import { getEffectiveCarStats } from '../upgrades/upgradeConfig';
+import { CustomizationPanel } from '../upgrades/CustomizationPanel';
+import { UpgradePanel } from '../upgrades/UpgradePanel';
 
 /**
- * Interactive 3D Car Garage inspired by the dark showroom & turntable references.
+ * Interactive 3D Car Garage with Overview, Customize, and Upgrade tabs.
  */
 export function GarageView({
   saveData,
+  initialTab = 'overview',
   onPreviewCar,
   onSelectCar,
   onBuyCar,
+  onUpgradePart,
+  onApplyCustomization,
   onBack,
   onDragStart,
   onDragMove,
@@ -20,6 +26,7 @@ export function GarageView({
     CAR_CATALOG.findIndex((c) => c.id === saveData.selectedCarId)
   );
   const [activeIndex, setActiveIndex] = useState(initialIndex);
+  const [activeTab, setActiveTab] = useState(initialTab); // 'overview' | 'customize' | 'upgrade'
   const [buyFeedback, setBuyFeedback] = useState('');
   const lastPointerRef = useRef(null);
 
@@ -29,12 +36,18 @@ export function GarageView({
   const { level } = getLevelInfo(saveData.xp);
   const levelLocked = !isOwned && level < activeCar.unlockLevel;
   const canAfford = saveData.coins >= activeCar.price;
+  const carUpgrades = saveData.carUpgrades[activeCar.id] || {};
+  const carCustom = saveData.carCustomizations[activeCar.id] || {};
+  const effectiveStats = getEffectiveCarStats(activeCar, carUpgrades);
 
   useEffect(() => {
-    const custom = saveData.carCustomizations[activeCar.id] || {};
-    onPreviewCar(activeCar, custom);
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    onPreviewCar(activeCar, carCustom);
     setBuyFeedback('');
-  }, [activeCar, saveData.carCustomizations, onPreviewCar]);
+  }, [activeCar, carCustom, onPreviewCar]);
 
   const handlePrev = () => {
     setActiveIndex((prev) => (prev - 1 + CAR_CATALOG.length) % CAR_CATALOG.length);
@@ -55,7 +68,13 @@ export function GarageView({
     <div
       className="garage-overlay"
       onPointerDown={(e) => {
-        if (e.target.closest('button') || e.target.closest('.garage-carousel')) return;
+        if (
+          e.target.closest('button') ||
+          e.target.closest('.garage-carousel') ||
+          e.target.closest('.garage-side-drawer')
+        ) {
+          return;
+        }
         lastPointerRef.current = { x: e.clientX, y: e.clientY };
         onDragStart();
       }}
@@ -83,9 +102,28 @@ export function GarageView({
           ← Back
         </button>
 
-        <div className="garage-title-wrap">
-          <span className="garage-kicker">3D SHOWROOM · {activeCar.category}</span>
-          <h2>{activeCar.name}</h2>
+        <div className="garage-tabs-pill">
+          <button
+            type="button"
+            className={`garage-tab-btn ${activeTab === 'overview' ? 'active' : ''}`}
+            onClick={() => setActiveTab('overview')}
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            className={`garage-tab-btn ${activeTab === 'customize' ? 'active' : ''}`}
+            onClick={() => setActiveTab('customize')}
+          >
+            Customize
+          </button>
+          <button
+            type="button"
+            className={`garage-tab-btn ${activeTab === 'upgrade' ? 'active' : ''}`}
+            onClick={() => setActiveTab('upgrade')}
+          >
+            Upgrade
+          </button>
         </div>
 
         <div className="garage-top-chips">
@@ -99,42 +137,80 @@ export function GarageView({
         </div>
       </header>
 
-      {/* Middle Row: Stats Card + Drag Hint + Action Panel */}
+      {/* Middle Row */}
       <div className="garage-middle-row">
         <div className="garage-stats-card">
-          <div className="garage-stats-title">PERFORMANCE</div>
+          <div className="garage-kicker">{activeCar.category}</div>
+          <h3 className="garage-car-heading">{activeCar.name}</h3>
+
           <div className="car-stat-bars">
             <div className="stat-bar-row">
               <span>TOP SPEED</span>
               <div className="stat-track">
                 <div
                   className="stat-fill"
-                  style={{ width: `${Math.min(100, Math.round((activeCar.stats.topSpeed / 360) * 100))}%` }}
+                  style={{ width: `${Math.min(100, Math.round((effectiveStats.topSpeed / 400) * 100))}%` }}
                 />
               </div>
-              <strong>{activeCar.stats.topSpeed}</strong>
+              <strong>{effectiveStats.topSpeed}</strong>
             </div>
             <div className="stat-bar-row">
               <span>ACCEL</span>
               <div className="stat-track">
-                <div className="stat-fill" style={{ width: `${activeCar.stats.acceleration}%` }} />
+                <div className="stat-fill" style={{ width: `${effectiveStats.acceleration}%` }} />
               </div>
-              <strong>{activeCar.stats.acceleration}</strong>
+              <strong>{effectiveStats.acceleration}</strong>
             </div>
             <div className="stat-bar-row">
               <span>HANDLING</span>
               <div className="stat-track">
-                <div className="stat-fill" style={{ width: `${activeCar.stats.handling}%` }} />
+                <div className="stat-fill" style={{ width: `${effectiveStats.handling}%` }} />
               </div>
-              <strong>{activeCar.stats.handling}</strong>
+              <strong>{effectiveStats.handling}</strong>
             </div>
             <div className="stat-bar-row">
               <span>BRAKING</span>
               <div className="stat-track">
-                <div className="stat-fill" style={{ width: `${activeCar.stats.braking}%` }} />
+                <div className="stat-fill" style={{ width: `${effectiveStats.braking}%` }} />
               </div>
-              <strong>{activeCar.stats.braking}</strong>
+              <strong>{effectiveStats.braking}</strong>
             </div>
+          </div>
+
+          <div className="garage-quick-actions">
+            {isOwned ? (
+              <button
+                type="button"
+                className={`btn-primary ${isSelected ? 'selected-car-btn' : ''}`}
+                disabled={isSelected}
+                onClick={() => onSelectCar(activeCar.id)}
+              >
+                {isSelected ? '✓ Selected for Race' : 'Select Car'}
+              </button>
+            ) : (
+              <>
+                <div className="price-tag-row">
+                  <span>PRICE</span>
+                  <strong>${activeCar.price.toLocaleString()}</strong>
+                </div>
+                {levelLocked && (
+                  <div className="unlock-req-badge">Requires Level {activeCar.unlockLevel}</div>
+                )}
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={levelLocked || !canAfford}
+                  onClick={handlePurchase}
+                >
+                  {levelLocked
+                    ? `Locked (Lvl ${activeCar.unlockLevel})`
+                    : canAfford
+                    ? `Buy Car ($${activeCar.price.toLocaleString()})`
+                    : 'Not Enough Coins'}
+                </button>
+                {buyFeedback && <div className="buy-feedback">{buyFeedback}</div>}
+              </>
+            )}
           </div>
         </div>
 
@@ -148,44 +224,30 @@ export function GarageView({
           </button>
         </div>
 
-        <div className="garage-action-card">
-          {isOwned ? (
-            <>
-              <div className="owned-badge">OWNED IN GARAGE</div>
-              <button
-                type="button"
-                className={`btn-primary ${isSelected ? 'selected-car-btn' : ''}`}
-                disabled={isSelected}
-                onClick={() => onSelectCar(activeCar.id)}
-              >
-                {isSelected ? '✓ Selected for Race' : 'Select Car'}
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="price-tag-row">
-                <span>PRICE</span>
-                <strong>${activeCar.price.toLocaleString()}</strong>
-              </div>
-              {levelLocked && (
-                <div className="unlock-req-badge">Requires Level {activeCar.unlockLevel}</div>
-              )}
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={levelLocked || !canAfford}
-                onClick={handlePurchase}
-              >
-                {levelLocked
-                  ? `Locked (Lvl ${activeCar.unlockLevel})`
-                  : canAfford
-                  ? `Buy Car ($${activeCar.price.toLocaleString()})`
-                  : 'Not Enough Coins'}
-              </button>
-              {buyFeedback && <div className="buy-feedback">{buyFeedback}</div>}
-            </>
-          )}
-        </div>
+        {/* Right Side Drawer for Customize or Upgrade */}
+        {activeTab === 'customize' && (
+          <div className="garage-side-drawer">
+            <CustomizationPanel
+              carSpec={activeCar}
+              customization={carCustom}
+              coins={saveData.coins}
+              isOwned={isOwned}
+              onApply={onApplyCustomization}
+            />
+          </div>
+        )}
+
+        {activeTab === 'upgrade' && (
+          <div className="garage-side-drawer">
+            <UpgradePanel
+              carSpec={activeCar}
+              upgrades={carUpgrades}
+              coins={saveData.coins}
+              isOwned={isOwned}
+              onUpgrade={onUpgradePart}
+            />
+          </div>
+        )}
       </div>
 
       {/* Bottom Carousel of all 10 vehicles */}
