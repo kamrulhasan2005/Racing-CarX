@@ -139,3 +139,35 @@ export function recordRunProgress(saveData, runStats) {
   persistSaveData(updated);
   return { saveData: updated, xpEarned };
 }
+
+export function buyVehicle(saveData, carSpec) {
+  if (saveData.ownedCarIds.includes(carSpec.id)) {
+    return { ok: false, reason: 'Already owned', saveData };
+  }
+  const { level } = getLevelInfo(saveData.xp);
+  if (level < carSpec.unlockLevel) {
+    return { ok: false, reason: `Requires Level ${carSpec.unlockLevel}`, saveData };
+  }
+  if (saveData.coins < carSpec.price) {
+    return { ok: false, reason: 'Not enough coins', saveData };
+  }
+
+  const updated = {
+    ...saveData,
+    coins: saveData.coins - carSpec.price,
+    ownedCarIds: [...saveData.ownedCarIds, carSpec.id],
+    selectedCarId: carSpec.id,
+  };
+  persistSaveData(updated);
+  return { ok: true, saveData: updated };
+}
+
+export function selectVehicle(saveData, carId) {
+  if (!saveData.ownedCarIds.includes(carId)) return saveData;
+  const updated = {
+    ...saveData,
+    selectedCarId: carId,
+  };
+  persistSaveData(updated);
+  return updated;
+}

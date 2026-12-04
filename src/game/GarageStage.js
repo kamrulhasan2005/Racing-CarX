@@ -1,0 +1,114 @@
+import * as THREE from 'three';
+import { buildCarModel } from './CarBuilder';
+
+/**
+ * Interactive 3D Showroom turntable stage with drag-to-orbit camera support.
+ */
+export class GarageStage {
+  constructor(scene) {
+    this.scene = scene;
+    this.group = new THREE.Group();
+    this.group.visible = false;
+    this.carMount = new THREE.Group();
+    this.group.add(this.carMount);
+
+    this.currentAssembly = null;
+    this.orbitYaw = 0.65;
+    this.orbitPitch = 0.24;
+    this.orbitDistance = 6.2;
+    this.isDragging = false;
+    this.autoRotate = true;
+
+    this.buildShowroom();
+    this.scene.add(this.group);
+  }
+
+  buildShowroom() {
+    const floorGeo = new THREE.CylinderGeometry(18, 18, 0.2, 48);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: '#0b1220',
+      metalness: 0.45,
+      roughness: 0.35,
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.position.y = -0.1;
+    floor.receiveShadow = true;
+    this.group.add(floor);
+
+    const plinthGeo = new THREE.CylinderGeometry(2.85, 3.05, 0.14, 48);
+    const plinthMat = new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      metalness: 0.75,
+      roughness: 0.25,
+    });
+    const plinth = new THREE.Mesh(plinthGeo, plinthMat);
+    plinth.position.y = 0.04;
+    plinth.receiveShadow = true;
+    this.group.add(plinth);
+
+    const ringGeo = new THREE.RingGeometry(2.82, 2.94, 64);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      side: THREE.DoubleSide,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.115;
+    this.group.add(ring);
+
+    const keyLight = new THREE.SpotLight('#ffffff', 45, 28, Math.PI / 4, 0.5, 1.4);
+    keyLight.position.set(4, 9, 5);
+    keyLight.castShadow = true;
+    this.group.add(keyLight);
+
+    const rimBlue = new THREE.PointLight('#38bdf8', 10, 18);
+    rimBlue.position.set(-4.5, 3, -4);
+    this.group.add(rimBlue);
+
+    const rimWarm = new THREE.PointLight('#facc15', 5, 15);
+    rimWarm.position.set(4.5, 2.5, -3.5);
+    this.group.add(rimWarm);
+
+    this.carMount.position.y = 0.11;
+  }
+
+  setVehicle(carSpec, customization = {}) {
+    if (this.currentAssembly) {
+      this.carMount.remove(this.currentAssembly.root);
+    }
+    this.currentAssembly = buildCarModel(carSpec, customization);
+    this.carMount.add(this.currentAssembly.root);
+  }
+
+  setVisible(visible) {
+    this.group.visible = visible;
+    if (visible) {
+      this.orbitYaw = 0.65;
+      this.orbitPitch = 0.24;
+    }
+  }
+
+  orbitBy(deltaX, deltaY) {
+    this.orbitYaw -= deltaX * 0.008;
+    this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + deltaY * 0.005, 0.12, 0.72);
+  }
+
+  update(camera, dt) {
+    if (!this.group.visible) return;
+    if (!this.isDragging && this.autoRotate) {
+      this.orbitYaw += dt * 0.35;
+    }
+
+    const horizDist = Math.cos(this.orbitPitch) * this.orbitDistance;
+    const camX = Math.sin(this.orbitYaw) * horizDist;
+    const camY = Math.sin(this.orbitPitch) * this.orbitDistance + 0.7;
+    const camZ = Math.cos(this.orbitYaw) * horizDist;
+
+    camera.position.set(camX, camY, camZ);
+    camera.lookAt(0, 0.75, 0);
+  }
+
+  dispose() {
+    this.scene.remove(this.group);
+  }
+}

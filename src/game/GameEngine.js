@@ -5,11 +5,13 @@ import { PlayerCar } from './PlayerCar';
 import { TrafficManager } from './TrafficManager';
 import { CoinManager } from './CoinManager';
 import { CollisionSystem } from './CollisionSystem';
+import { GarageStage } from './GarageStage';
 import { InputController } from '../controls/InputController';
+import { getCarById } from '../garage/carCatalog';
 
 /**
  * Core 3D rendering and gameplay engine for Racing-CarX.
- * Step 6 supports live Main Menu preview mode, active racing, graphics quality, and run callbacks.
+ * Step 7 adds interactive 3D Garage Showroom mode and selected car integration.
  */
 export class GameEngine {
   constructor(container, callbacks = {}) {
@@ -19,7 +21,7 @@ export class GameEngine {
     this.animationFrameId = null;
     this.isDisposed = false;
 
-    this.mode = 'menu'; // 'menu' | 'playing'
+    this.mode = 'menu'; // 'menu' | 'garage' | 'playing'
     this.isPaused = false;
     this.isGameOver = false;
     this.lastTime = performance.now();
@@ -40,7 +42,6 @@ export class GameEngine {
     this.baseTotalCoins = callbacks.initialCoins || 0;
     this.bestDistanceMeters = callbacks.initialBestDistance || 0;
 
-    // Scene & daytime sky
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#7dd3fc');
     this.scene.fog = new THREE.Fog('#bae6fd', 45, 220);
@@ -65,10 +66,16 @@ export class GameEngine {
     const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
     this.roadManager = new RoadManager(this.scene, maxAnisotropy);
     this.cameraController = new CameraController(this.camera);
-    this.playerCar = new PlayerCar(this.scene);
+    this.playerCar = new PlayerCar(
+      this.scene,
+      callbacks.initialCarSpec || getCarById('apex_gt'),
+      callbacks.initialCustomization || {},
+      callbacks.initialUpgrades || {}
+    );
     this.trafficManager = new TrafficManager(this.scene);
     this.coinManager = new CoinManager(this.scene);
     this.collisionSystem = new CollisionSystem();
+    this.garageStage = new GarageStage(this.scene);
     this.inputController = new InputController(
       () => {
         if (this.mode === 'playing') this.togglePause();
@@ -111,25 +118,56 @@ export class GameEngine {
     this.scene.add(this.sunLight.target);
   }
 
+  setHighwayVisible(visible) {
+    for (const seg of this.roadManager.segments) {
+      seg.visible = visible;
+    }
+    this.playerCar.group.visible = visible;
+  }
+
   setGraphicsQuality(quality) {
     const dpr = window.devicePixelRatio || 1;
     if (quality === 'low') {
       this.renderer.setPixelRatio(Math.min(dpr, 1));
       this.renderer.shadowMap.enabled = false;
-      this.scene.fog.near = 35;
-      this.scene.fog.far = 165;
     } else if (quality === 'medium') {
       this.renderer.setPixelRatio(Math.min(dpr, 1.5));
       this.renderer.shadowMap.enabled = true;
-      this.scene.fog.near = 42;
-      this.scene.fog.far = 195;
     } else {
       this.renderer.setPixelRatio(Math.min(dpr, 2));
       this.renderer.shadowMap.enabled = true;
+    }
+    this.applySceneAtmosphere(quality);
+    this.handleResize();
+  }
+
+  applySceneAtmosphere(quality = 'high') {
+    if (this.mode === 'garage') {
+      this.scene.background.set('#080d1a');
+      this.scene.fog.color.set('#080d1a');
+      this.scene.fog.near = 14;
+      this.scene.fog.far = 42;
+      this.sunLight.intensity = 1.1;
+      return;
+    }
+
+    this.scene.background.set('#7dd3fc');
+    this.scene.fog.color.set('#bae6fd');
+    this.sunLight.intensity = 2.4;
+    if (quality === 'low') {
+      this.scene.fog.near = 35;
+      this.scene.fog.far = 165;
+    } else if (quality === 'medium') {
+      this.scene.fog.near = 42;
+      this.scene.fog.far = 195;
+    } else {
       this.scene.fog.near = 45;
       this.scene.fog.far = 220;
     }
-    this.handleResize();
+  }
+
+  setPlayerCarConfig(carSpec, customization = {}, upgrades = {}) {
+    this.playerCar.setCarConfig(carSpec, customization, upgrades);
   }
 
   syncSavedOverview(totalCoins, bestDistanceMeters) {
@@ -141,6 +179,9 @@ export class GameEngine {
     this.mode = 'menu';
     this.isPaused = false;
     this.isGameOver = false;
+    this.garageStage.setVisible(false);
+    this.setHighwayVisible(true);
+    this.applySceneAtmosphere();
     this.trafficManager.reset();
     this.coinManager.reset();
     this.playerCar.reset();
@@ -150,8 +191,38 @@ export class GameEngine {
     this.lastTime = performance.now();
   }
 
+  enterGarage(carSpec, customization = {}) {
+    this.mode = 'garage';
+    this.isPaused = false;
+    this.isGameOver = false;
+    this.trafficManager.reset();
+    this.coinManager.reset();
+    this.setHighwayVisible(false);
+    this.garageStage.setVehicle(carSpec, customization);
+    this.garageStage.setVisible(true);
+    this.camera.fov = 48;
+    this.camera.updateProjectionMatrix();
+    this.applySceneAtmosphere();
+    this.lastTime = performance.now();
+  }
+
+  previewGarageCar(carSpec, customization = {}) {
+    this.garageStage.setVehicle(carSpec, customization);
+  }
+
+  setGarageDragging(dragging) {
+    this.garageStage.isDragging = dragging;
+  }
+
+  orbitGarage(deltaX, deltaY) {
+    this.garageStage.orbitBy(deltaX, deltaY);
+  }
+
   startRace() {
     this.mode = 'playing';
+    this.garageStage.setVisible(false);
+    this.setHighwayVisible(true);
+    this.applySceneAtmosphere();
     this.restartRun();
   }
 
@@ -175,6 +246,9 @@ export class GameEngine {
 
   restartRun() {
     this.mode = 'playing';
+    this.garageStage.setVisible(false);
+    this.setHighwayVisible(true);
+    this.applySceneAtmosphere();
     this.isPaused = false;
     this.isGameOver = false;
     this.crashShakeTimer = 0;
@@ -269,8 +343,13 @@ export class GameEngine {
     const dt = Math.min((now - this.lastTime) / 1000, 0.05);
     this.lastTime = now;
 
+    if (this.mode === 'garage') {
+      this.garageStage.update(this.camera, dt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
     if (this.mode === 'menu') {
-      // Smooth showcase cruise on highway behind Main Menu
       const cruiseInput = { left: false, right: false, accelerate: false, brake: false, nitro: false };
       this.playerCar.speedKmh = 72;
       this.playerCar.update(cruiseInput, dt);
@@ -391,6 +470,7 @@ export class GameEngine {
     this.playerCar.dispose();
     this.trafficManager.dispose();
     this.coinManager.dispose();
+    this.garageStage.dispose();
     this.roadManager.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {

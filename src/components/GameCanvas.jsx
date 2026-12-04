@@ -8,6 +8,9 @@ export function GameCanvas({
   initialCoins,
   initialBestDistance,
   graphicsQuality,
+  initialCarSpec,
+  initialCustomization,
+  initialUpgrades,
 }) {
   const containerRef = useRef(null);
 
@@ -21,6 +24,9 @@ export function GameCanvas({
       initialCoins,
       initialBestDistance,
       graphicsQuality,
+      initialCarSpec,
+      initialCustomization,
+      initialUpgrades,
     });
     if (onEngineReady) {
       onEngineReady(engine);

@@ -7,6 +7,7 @@ import { canClaimDailyReward, getLevelInfo } from '../storage/saveSystem';
 export function MainMenu({
   saveData,
   onPlay,
+  onOpenGarage,
   onOpenDailyRewards,
   onOpenStats,
   onOpenSettings,
@@ -103,7 +104,13 @@ export function MainMenu({
             <small>Endless Highway · Traffic Rush</small>
           </button>
 
-          <div className="menu-secondary-grid">
+          <div className="menu-secondary-grid menu-four-grid">
+            <button type="button" className="menu-tile-btn" onClick={onOpenGarage}>
+              <span className="tile-icon">🏎️</span>
+              <span className="tile-title">Garage</span>
+              <span className="tile-sub">{saveData.ownedCarIds.length}/10 Cars</span>
+            </button>
+
             <button type="button" className="menu-tile-btn" onClick={onOpenDailyRewards}>
               {rewardReady && <span className="notify-dot" />}
               <span className="tile-icon">🎁</span>
