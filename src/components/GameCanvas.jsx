@@ -1,14 +1,27 @@
 import { useEffect, useRef } from 'react';
 import { GameEngine } from '../game/GameEngine';
 
-export function GameCanvas({ onStatsUpdate, onEngineReady }) {
+export function GameCanvas({
+  onStatsUpdate,
+  onGameOver,
+  onEngineReady,
+  initialCoins,
+  initialBestDistance,
+  graphicsQuality,
+}) {
   const containerRef = useRef(null);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
 
-    const engine = new GameEngine(container, onStatsUpdate);
+    const engine = new GameEngine(container, {
+      onStatsUpdate,
+      onGameOver,
+      initialCoins,
+      initialBestDistance,
+      graphicsQuality,
+    });
     if (onEngineReady) {
       onEngineReady(engine);
     }
@@ -19,7 +32,8 @@ export function GameCanvas({ onStatsUpdate, onEngineReady }) {
       }
       engine.dispose();
     };
-  }, [onStatsUpdate, onEngineReady]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return <div ref={containerRef} className="game-canvas-container" />;
 }

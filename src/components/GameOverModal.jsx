@@ -1,8 +1,9 @@
 /**
  * Game Over screen displayed on traffic collision with full run summary and instant retry.
  */
-export function GameOverModal({ stats, onRetry }) {
-  const xpEarned = Math.max(15, Math.round(stats.distanceMeters * 0.08 + stats.nearMisses * 20));
+export function GameOverModal({ stats, lastXpEarned, onRetry, onMainMenu }) {
+  const xpEarned =
+    lastXpEarned ?? Math.max(15, Math.round(stats.distanceMeters * 0.08 + stats.nearMisses * 20));
   const bestDistanceKm = (stats.bestDistanceMeters / 1000).toFixed(2);
 
   return (
@@ -46,6 +47,9 @@ export function GameOverModal({ stats, onRetry }) {
         <div className="pause-actions">
           <button type="button" className="btn-primary" onClick={onRetry}>
             Retry Race (R)
+          </button>
+          <button type="button" className="btn-secondary" onClick={onMainMenu}>
+            Main Menu
           </button>
         </div>
       </div>

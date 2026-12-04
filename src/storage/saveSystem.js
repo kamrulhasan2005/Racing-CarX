@@ -1,0 +1,141 @@
+const SAVE_KEY = 'racing_carx_save_v1';
+const LEGACY_BEST_DIST_KEY = 'racing_carx_best_distance_m';
+const LEGACY_COINS_KEY = 'racing_carx_total_coins';
+
+export const DAILY_REWARD_AMOUNTS = [150, 250, 400, 600, 850, 1100, 1500];
+
+export function createDefaultSave() {
+  let legacyCoins = 0;
+  let legacyBest = 0;
+  try {
+    legacyCoins = Number(localStorage.getItem(LEGACY_COINS_KEY)) || 0;
+    legacyBest = Number(localStorage.getItem(LEGACY_BEST_DIST_KEY)) || 0;
+  } catch {
+    // Ignore storage read error
+  }
+
+  return {
+    xp: 0,
+    coins: Math.max(500, legacyCoins),
+    totalScore: 0,
+    bestDistanceMeters: legacyBest,
+    totalDistanceMeters: legacyBest,
+    totalRaces: 0,
+    totalNearMisses: 0,
+    topSpeedKmh: 0,
+    selectedCarId: 'apex_gt',
+    ownedCarIds: ['apex_gt'],
+    carUpgrades: {},
+    carCustomizations: {},
+    completedMissionIds: [],
+    lastDailyRewardDate: null,
+    dailyStreak: 0,
+    settings: {
+      graphics: 'high',
+      soundEnabled: true,
+      showTouchControls: true,
+    },
+  };
+}
+
+export function loadSaveData() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) {
+      const initial = createDefaultSave();
+      persistSaveData(initial);
+      return initial;
+    }
+    const parsed = JSON.parse(raw);
+    const defaults = createDefaultSave();
+    return {
+      ...defaults,
+      ...parsed,
+      settings: {
+        ...defaults.settings,
+        ...(parsed.settings || {}),
+      },
+    };
+  } catch {
+    return createDefaultSave();
+  }
+}
+
+export function persistSaveData(data) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota error
+  }
+}
+
+export function getLevelInfo(totalXp) {
+  let level = 1;
+  let remaining = Math.max(0, Math.floor(totalXp));
+  let xpForNext = 200;
+
+  while (remaining >= xpForNext) {
+    remaining -= xpForNext;
+    level += 1;
+    xpForNext = Math.round(xpForNext * 1.35);
+  }
+
+  return {
+    level,
+    currentLevelXp: remaining,
+    xpForNext,
+    progressPct: Math.min(100, Math.round((remaining / xpForNext) * 100)),
+  };
+}
+
+export function getTodayDateString() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function canClaimDailyReward(saveData) {
+  return saveData.lastDailyRewardDate !== getTodayDateString();
+}
+
+export function claimDailyReward(saveData) {
+  if (!canClaimDailyReward(saveData)) {
+    return { saveData, claimedAmount: 0 };
+  }
+
+  const nextStreak = saveData.dailyStreak % DAILY_REWARD_AMOUNTS.length;
+  const rewardCoins = DAILY_REWARD_AMOUNTS[nextStreak];
+
+  const updated = {
+    ...saveData,
+    coins: saveData.coins + rewardCoins,
+    xp: saveData.xp + 50,
+    lastDailyRewardDate: getTodayDateString(),
+    dailyStreak: nextStreak + 1,
+  };
+  persistSaveData(updated);
+  return { saveData: updated, claimedAmount: rewardCoins };
+}
+
+export function recordRunProgress(saveData, runStats) {
+  const xpEarned = Math.max(
+    15,
+    Math.round(runStats.distanceMeters * 0.08 + runStats.nearMisses * 20)
+  );
+
+  const updated = {
+    ...saveData,
+    xp: saveData.xp + xpEarned,
+    coins: saveData.coins + runStats.runCoins,
+    totalScore: saveData.totalScore + runStats.score,
+    bestDistanceMeters: Math.max(saveData.bestDistanceMeters, runStats.distanceMeters),
+    totalDistanceMeters: saveData.totalDistanceMeters + runStats.distanceMeters,
+    totalRaces: saveData.totalRaces + 1,
+    totalNearMisses: saveData.totalNearMisses + runStats.nearMisses,
+    topSpeedKmh: Math.max(saveData.topSpeedKmh, runStats.maxSpeedKmh),
+  };
+  persistSaveData(updated);
+  return { saveData: updated, xpEarned };
+}

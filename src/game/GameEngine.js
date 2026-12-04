@@ -7,54 +7,38 @@ import { CoinManager } from './CoinManager';
 import { CollisionSystem } from './CollisionSystem';
 import { InputController } from '../controls/InputController';
 
-const BEST_DIST_KEY = 'racing_carx_best_distance_m';
-const TOTAL_COINS_KEY = 'racing_carx_total_coins';
-
-function readNumberStorage(key, fallback = 0) {
-  try {
-    const val = Number(localStorage.getItem(key));
-    return Number.isFinite(val) ? val : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeNumberStorage(key, val) {
-  try {
-    localStorage.setItem(key, String(Math.floor(val)));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
 /**
  * Core 3D rendering and gameplay engine for Racing-CarX.
- * Step 5 integrates TrafficManager, CoinManager, CollisionSystem, Near Misses, and Crash/Game Over.
+ * Step 6 supports live Main Menu preview mode, active racing, graphics quality, and run callbacks.
  */
 export class GameEngine {
-  constructor(container, onStatsUpdate) {
+  constructor(container, callbacks = {}) {
     this.container = container;
-    this.onStatsUpdate = onStatsUpdate;
+    this.onStatsUpdate = callbacks.onStatsUpdate;
+    this.onGameOver = callbacks.onGameOver;
     this.animationFrameId = null;
     this.isDisposed = false;
+
+    this.mode = 'menu'; // 'menu' | 'playing'
     this.isPaused = false;
     this.isGameOver = false;
     this.lastTime = performance.now();
     this.fpsTimer = 0;
     this.frameCount = 0;
+    this.menuOrbitAngle = 0;
 
     this.distanceMeters = 0;
     this.nextCoinMilestone = 100;
     this.scoreFloat = 0;
     this.runCoins = 0;
-    this.totalCoins = readNumberStorage(TOTAL_COINS_KEY, 0);
-    this.bestDistanceMeters = readNumberStorage(BEST_DIST_KEY, 0);
     this.maxSpeedKmh = 0;
     this.nearMisses = 0;
     this.crashShakeTimer = 0;
     this.bonusPopup = null;
     this.bonusPopupTimer = 0;
     this.bonusPopupId = 0;
+    this.baseTotalCoins = callbacks.initialCoins || 0;
+    this.bestDistanceMeters = callbacks.initialBestDistance || 0;
 
     // Scene & daytime sky
     this.scene = new THREE.Scene();
@@ -71,7 +55,6 @@ export class GameEngine {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -87,11 +70,16 @@ export class GameEngine {
     this.coinManager = new CoinManager(this.scene);
     this.collisionSystem = new CollisionSystem();
     this.inputController = new InputController(
-      () => this.togglePause(),
-      () => this.cycleCamera()
+      () => {
+        if (this.mode === 'playing') this.togglePause();
+      },
+      () => {
+        if (this.mode === 'playing') this.cycleCamera();
+      }
     );
 
     this.setupLighting();
+    this.setGraphicsQuality(callbacks.graphicsQuality || 'high');
 
     this.handleResize = this.handleResize.bind(this);
     window.addEventListener('resize', this.handleResize);
@@ -123,16 +111,54 @@ export class GameEngine {
     this.scene.add(this.sunLight.target);
   }
 
+  setGraphicsQuality(quality) {
+    const dpr = window.devicePixelRatio || 1;
+    if (quality === 'low') {
+      this.renderer.setPixelRatio(Math.min(dpr, 1));
+      this.renderer.shadowMap.enabled = false;
+      this.scene.fog.near = 35;
+      this.scene.fog.far = 165;
+    } else if (quality === 'medium') {
+      this.renderer.setPixelRatio(Math.min(dpr, 1.5));
+      this.renderer.shadowMap.enabled = true;
+      this.scene.fog.near = 42;
+      this.scene.fog.far = 195;
+    } else {
+      this.renderer.setPixelRatio(Math.min(dpr, 2));
+      this.renderer.shadowMap.enabled = true;
+      this.scene.fog.near = 45;
+      this.scene.fog.far = 220;
+    }
+    this.handleResize();
+  }
+
+  syncSavedOverview(totalCoins, bestDistanceMeters) {
+    this.baseTotalCoins = totalCoins;
+    this.bestDistanceMeters = bestDistanceMeters;
+  }
+
+  enterMenuPreview() {
+    this.mode = 'menu';
+    this.isPaused = false;
+    this.isGameOver = false;
+    this.trafficManager.reset();
+    this.coinManager.reset();
+    this.playerCar.reset();
+    this.roadManager.dispose();
+    const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    this.roadManager = new RoadManager(this.scene, maxAnisotropy);
+    this.lastTime = performance.now();
+  }
+
+  startRace() {
+    this.mode = 'playing';
+    this.restartRun();
+  }
+
   showBonusPopup(text) {
     this.bonusPopupId += 1;
     this.bonusPopup = { id: this.bonusPopupId, text };
     this.bonusPopupTimer = 1.3;
-  }
-
-  addCoins(amount) {
-    this.runCoins += amount;
-    this.totalCoins += amount;
-    writeNumberStorage(TOTAL_COINS_KEY, this.totalCoins);
   }
 
   cycleCamera() {
@@ -141,13 +167,14 @@ export class GameEngine {
   }
 
   togglePause() {
-    if (this.isGameOver) return;
+    if (this.mode !== 'playing' || this.isGameOver) return;
     this.isPaused = !this.isPaused;
     this.lastTime = performance.now();
     this.emitTelemetry(60, this.getSnapshotCarState());
   }
 
   restartRun() {
+    this.mode = 'playing';
     this.isPaused = false;
     this.isGameOver = false;
     this.crashShakeTimer = 0;
@@ -192,9 +219,9 @@ export class GameEngine {
       maxSpeedKmh: Math.round(this.maxSpeedKmh),
       distanceMeters: Math.round(this.distanceMeters),
       distanceKm: (this.distanceMeters / 1000).toFixed(2),
-      bestDistanceMeters: Math.round(this.bestDistanceMeters),
+      bestDistanceMeters: Math.round(Math.max(this.bestDistanceMeters, this.distanceMeters)),
       score: Math.floor(this.scoreFloat),
-      coins: this.totalCoins,
+      coins: this.baseTotalCoins + this.runCoins,
       runCoins: this.runCoins,
       nearMisses: this.nearMisses,
       nitro: Math.round(carState.nitro),
@@ -210,9 +237,18 @@ export class GameEngine {
   triggerCrash() {
     this.isGameOver = true;
     this.crashShakeTimer = 0.55;
-    if (this.distanceMeters > this.bestDistanceMeters) {
-      this.bestDistanceMeters = this.distanceMeters;
-      writeNumberStorage(BEST_DIST_KEY, this.bestDistanceMeters);
+    const finalStats = {
+      distanceMeters: Math.round(this.distanceMeters),
+      distanceKm: (this.distanceMeters / 1000).toFixed(2),
+      score: Math.floor(this.scoreFloat),
+      maxSpeedKmh: Math.round(this.maxSpeedKmh),
+      runCoins: this.runCoins,
+      nearMisses: this.nearMisses,
+    };
+    this.bestDistanceMeters = Math.max(this.bestDistanceMeters, finalStats.distanceMeters);
+    this.baseTotalCoins += this.runCoins;
+    if (this.onGameOver) {
+      this.onGameOver(finalStats);
     }
     this.emitTelemetry(60, this.getSnapshotCarState());
   }
@@ -233,6 +269,33 @@ export class GameEngine {
     const dt = Math.min((now - this.lastTime) / 1000, 0.05);
     this.lastTime = now;
 
+    if (this.mode === 'menu') {
+      // Smooth showcase cruise on highway behind Main Menu
+      const cruiseInput = { left: false, right: false, accelerate: false, brake: false, nitro: false };
+      this.playerCar.speedKmh = 72;
+      this.playerCar.update(cruiseInput, dt);
+      this.roadManager.update(this.playerCar.position.z);
+
+      this.menuOrbitAngle += dt * 0.25;
+      const camX = this.playerCar.position.x + Math.sin(this.menuOrbitAngle) * 4.5;
+      const camZ = this.playerCar.position.z + 5.8 + Math.cos(this.menuOrbitAngle) * 1.4;
+      this.camera.position.set(camX, 2.5, camZ);
+      this.camera.lookAt(
+        this.playerCar.position.x,
+        0.9,
+        this.playerCar.position.z - 2.5
+      );
+
+      this.sunLight.position.set(
+        this.playerCar.position.x + 16,
+        28,
+        this.playerCar.position.z + 12
+      );
+      this.sunLight.target.position.copy(this.playerCar.position);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
     let carState = this.getSnapshotCarState();
 
     if (this.bonusPopupTimer > 0) {
@@ -252,7 +315,7 @@ export class GameEngine {
       this.scoreFloat += carState.distanceDelta * 1.5 * highSpeedBonus;
 
       while (this.distanceMeters >= this.nextCoinMilestone) {
-        this.addCoins(carState.speedKmh >= 160 ? 10 : 5);
+        this.runCoins += carState.speedKmh >= 160 ? 10 : 5;
         this.nextCoinMilestone += 100;
       }
 
@@ -271,13 +334,13 @@ export class GameEngine {
       );
 
       if (collision.coinsPicked > 0) {
-        this.addCoins(collision.coinsPicked * 10);
+        this.runCoins += collision.coinsPicked * 10;
         this.scoreFloat += collision.coinsPicked * 50;
       }
 
       if (collision.nearMissCount > 0) {
         this.nearMisses += collision.nearMissCount;
-        this.addCoins(collision.nearMissCount * 5);
+        this.runCoins += collision.nearMissCount * 5;
         this.scoreFloat += collision.nearMissCount * 150;
         this.showBonusPopup(`NEAR MISS! +${collision.nearMissCount * 5} COINS`);
       }
