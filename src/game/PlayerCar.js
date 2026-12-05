@@ -105,8 +105,12 @@ export class PlayerCar {
     }
 
     let rawSteer = 0;
-    if (input.left) rawSteer -= 1;
-    if (input.right) rawSteer += 1;
+    if (typeof input.steerAxis === 'number' && input.steerAxis !== 0) {
+      rawSteer = Math.max(-1, Math.min(1, input.steerAxis));
+    } else {
+      if (input.left) rawSteer -= 1;
+      if (input.right) rawSteer += 1;
+    }
 
     const steerLerp = 1 - Math.exp(-12 * dt);
     this.steerFactor = THREE.MathUtils.lerp(this.steerFactor, rawSteer, steerLerp);

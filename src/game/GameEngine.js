@@ -114,6 +114,8 @@ export class GameEngine {
         if (this.mode === 'playing') this.cycleCamera();
       }
     );
+    this.steeringMode = callbacks.steeringMode || 'tilt';
+    this.inputController.setSteeringMode(this.steeringMode, false);
 
     this.setupLighting();
     this.setGraphicsQuality(this.graphicsQuality);
@@ -150,6 +152,23 @@ export class GameEngine {
 
   setSoundEnabled(enabled) {
     this.audioManager.setEnabled(enabled);
+  }
+
+  setSteeringMode(mode) {
+    this.steeringMode = mode;
+    this.inputController.setSteeringMode(mode, this.mode === 'playing' && !this.isPaused && !this.isGameOver);
+  }
+
+  setWheelSteerAxis(axis) {
+    this.inputController.setWheelSteerAxis(axis);
+  }
+
+  async requestTiltPermission() {
+    return this.inputController.requestTiltPermission();
+  }
+
+  calibrateTilt() {
+    this.inputController.calibrateTilt();
   }
 
   playClickSound() {
@@ -253,6 +272,7 @@ export class GameEngine {
     this.mode = 'menu';
     this.isPaused = false;
     this.isGameOver = false;
+    this.inputController.setSteeringMode(this.steeringMode, false);
     this.audioManager.updateDrivingAudio({ active: false });
     this.garageStage.setVisible(false);
     this.setHighwayVisible(true);
@@ -269,6 +289,7 @@ export class GameEngine {
     this.mode = 'garage';
     this.isPaused = false;
     this.isGameOver = false;
+    this.inputController.setSteeringMode(this.steeringMode, false);
     this.audioManager.updateDrivingAudio({ active: false });
     this.trafficManager.reset();
     this.coinManager.reset();
@@ -321,6 +342,7 @@ export class GameEngine {
     if (this.mode !== 'playing' || this.isGameOver) return;
     this.isPaused = !this.isPaused;
     this.audioManager.playClick();
+    this.inputController.setSteeringMode(this.steeringMode, !this.isPaused);
     if (this.isPaused) {
       this.audioManager.updateDrivingAudio({ active: false });
     }
@@ -366,6 +388,7 @@ export class GameEngine {
     this.coinManager.reset();
     this.particleFX.reset();
     this.rebuildRoad();
+    this.inputController.setSteeringMode(this.steeringMode, true);
     this.lastTime = performance.now();
     this.emitTelemetry(60, this.getSnapshotCarState());
   }
@@ -465,6 +488,7 @@ export class GameEngine {
       isGameOver: this.isGameOver,
       runResultType: this.runResultType,
       cameraMode: this.cameraController.currentMode.label,
+      tiltAxis: this.inputController.tiltSteerAxis,
       bonusPopup: this.bonusPopup,
       missionProgress: this.getMissionProgressInfo(),
     });
@@ -476,6 +500,7 @@ export class GameEngine {
     this.runResultType = resultType;
     this.modeBonusCoins = bonusCoins;
     this.modeBonusXp = bonusXp;
+    this.inputController.setSteeringMode(this.steeringMode, false);
     this.audioManager.updateDrivingAudio({ active: false });
 
     if (resultType === 'crash') {

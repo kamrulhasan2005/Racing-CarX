@@ -1,5 +1,11 @@
 import { useState } from 'react';
 
+const STEERING_OPTIONS = [
+  { id: 'tilt', label: 'Tilt (Default)' },
+  { id: 'buttons', label: '< > Arrows' },
+  { id: 'wheel', label: 'Wheel' },
+];
+
 export function SettingsModal({ settings, onUpdateSettings, onResetSave, onClose }) {
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -14,6 +20,25 @@ export function SettingsModal({ settings, onUpdateSettings, onResetSave, onClose
         </div>
 
         <div className="settings-list">
+          <div className="setting-row">
+            <div>
+              <div className="setting-title">Steering Control</div>
+              <div className="setting-desc">Tilt phone (default), Arrows, or Wheel</div>
+            </div>
+            <div className="segmented-control">
+              {STEERING_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`seg-btn ${(settings.steeringMode || 'tilt') === opt.id ? 'active' : ''}`}
+                  onClick={() => onUpdateSettings({ steeringMode: opt.id })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="setting-row">
             <div>
               <div className="setting-title">Graphics Quality</div>
@@ -36,7 +61,7 @@ export function SettingsModal({ settings, onUpdateSettings, onResetSave, onClose
           <div className="setting-row">
             <div>
               <div className="setting-title">Touch Controls</div>
-              <div className="setting-desc">On-screen steering, gas & brake pedals</div>
+              <div className="setting-desc">On-screen pedals & steering controls</div>
             </div>
             <button
               type="button"

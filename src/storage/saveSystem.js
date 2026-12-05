@@ -44,6 +44,7 @@ export function createDefaultSave() {
       graphics: 'high',
       soundEnabled: true,
       showTouchControls: true,
+      steeringMode: 'tilt',
     },
   };
 }

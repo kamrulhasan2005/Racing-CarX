@@ -14,6 +14,7 @@ export function GameCanvas({
   initialEnvironmentId,
   initialTimeOfDay,
   soundEnabled,
+  steeringMode,
 }) {
   const containerRef = useRef(null);
 
@@ -33,6 +34,7 @@ export function GameCanvas({
       initialEnvironmentId,
       initialTimeOfDay,
       soundEnabled,
+      steeringMode,
     });
     if (onEngineReady) {
       onEngineReady(engine);

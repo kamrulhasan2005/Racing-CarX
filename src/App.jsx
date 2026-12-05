@@ -11,6 +11,11 @@ import { MissionsModal } from './missions/MissionsModal';
 import { GarageView } from './garage/GarageView';
 import { getCarById } from './garage/carCatalog';
 import {
+  isMobileOrTouchDevice,
+  isPortraitViewport,
+  tryEnterLandscapeMode,
+} from './utils/orientationHelper';
+import {
   applyCarCustomization,
   buyVehicle,
   claimDailyReward,
@@ -53,6 +58,7 @@ export default function App() {
     isGameOver: false,
     runResultType: 'crash',
     cameraMode: 'Chase',
+    tiltAxis: 0,
     bonusPopup: null,
     missionProgress: null,
   });
@@ -82,6 +88,7 @@ export default function App() {
     engineRef.current.setEnvironment(saveData.selectedEnvironmentId, saveData.selectedTimeOfDay);
     engineRef.current.setGraphicsQuality(saveData.settings.graphics);
     engineRef.current.setSoundEnabled(saveData.settings.soundEnabled);
+    engineRef.current.setSteeringMode(saveData.settings.steeringMode || 'tilt');
     engineRef.current.syncSavedOverview(
       saveData.coins,
       saveData.bestDistanceMeters,
@@ -91,15 +98,29 @@ export default function App() {
 
   useEffect(() => {
     const checkOrientation = () => {
-      setIsPortraitMobile(window.innerWidth < 680 && window.innerHeight > window.innerWidth);
+      setIsPortraitMobile(isMobileOrTouchDevice() && isPortraitViewport());
     };
     checkOrientation();
     window.addEventListener('resize', checkOrientation);
-    return () => window.removeEventListener('resize', checkOrientation);
+    window.addEventListener('orientationchange', checkOrientation);
+    return () => {
+      window.removeEventListener('resize', checkOrientation);
+      window.removeEventListener('orientationchange', checkOrientation);
+    };
   }, []);
+
+  const activateMobileLandscapeAndTilt = useCallback(async () => {
+    if (isMobileOrTouchDevice()) {
+      await tryEnterLandscapeMode();
+    }
+    if (engineRef.current && (saveData.settings.steeringMode || 'tilt') === 'tilt') {
+      await engineRef.current.requestTiltPermission();
+    }
+  }, [saveData.settings.steeringMode]);
 
   const handleStartPlay = useCallback(
     (overrideMode, overrideMissionId) => {
+      activateMobileLandscapeAndTilt();
       setActiveModal(null);
       setScreen('playing');
       const modeToPlay = overrideMode || saveData.selectedGameMode || 'endless';
@@ -112,7 +133,7 @@ export default function App() {
         );
       }
     },
-    [saveData.selectedGameMode, saveData.activeMissionId, saveData.completedMissionIds]
+    [activateMobileLandscapeAndTilt, saveData.selectedGameMode, saveData.activeMissionId, saveData.completedMissionIds]
   );
 
   const handleOpenGarage = useCallback(
@@ -261,6 +282,38 @@ export default function App() {
     }
   }, []);
 
+  const handleWheelSteer = useCallback((axis) => {
+    if (engineRef.current) {
+      engineRef.current.setWheelSteerAxis(axis);
+    }
+  }, []);
+
+  const handleCalibrateTilt = useCallback(() => {
+    if (engineRef.current) {
+      engineRef.current.calibrateTilt();
+    }
+  }, []);
+
+  const handleCycleSteeringMode = useCallback(async () => {
+    const order = ['tilt', 'buttons', 'wheel'];
+    const current = saveData.settings.steeringMode || 'tilt';
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    if (next === 'tilt' && engineRef.current) {
+      await engineRef.current.requestTiltPermission();
+    }
+    setSaveData((prev) => {
+      const updated = {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          steeringMode: next,
+        },
+      };
+      persistSaveData(updated);
+      return updated;
+    });
+  }, [saveData.settings.steeringMode]);
+
   const handleUpdateSettings = useCallback((patch) => {
     setSaveData((prev) => {
       const updated = {
@@ -320,6 +373,7 @@ export default function App() {
         initialEnvironmentId={saveData.selectedEnvironmentId}
         initialTimeOfDay={saveData.selectedTimeOfDay}
         soundEnabled={saveData.settings.soundEnabled}
+        steeringMode={saveData.settings.steeringMode || 'tilt'}
       />
 
       {screen === 'playing' && !stats.isPaused && !stats.isGameOver && (
@@ -369,8 +423,10 @@ export default function App() {
         <div className="gameplay-overlay">
           <GameplayHUD
             stats={stats}
+            steeringMode={saveData.settings.steeringMode || 'tilt'}
             onPauseToggle={handlePauseToggle}
             onCameraCycle={handleCameraCycle}
+            onCycleSteeringMode={handleCycleSteeringMode}
             showTouchControls={saveData.settings.showTouchControls}
             onToggleTouchControls={() =>
               handleUpdateSettings({ showTouchControls: !saveData.settings.showTouchControls })
@@ -379,7 +435,11 @@ export default function App() {
 
           {saveData.settings.showTouchControls && !stats.isGameOver && !stats.isPaused && (
             <TouchControls
+              steeringMode={saveData.settings.steeringMode || 'tilt'}
+              tiltAxis={stats.tiltAxis}
               onControlChange={handleTouchControl}
+              onWheelSteer={handleWheelSteer}
+              onCalibrateTilt={handleCalibrateTilt}
               isNitroActive={stats.isNitroActive}
               isBraking={stats.isBraking}
               nitroLevel={stats.nitro}
@@ -426,11 +486,32 @@ export default function App() {
       )}
 
       {screen === 'playing' && isPortraitMobile && !dismissPortraitTip && !stats.isGameOver && (
-        <div className="portrait-tip-banner">
-          <span>📱 Rotate device to Landscape for wider highway view</span>
-          <button type="button" onClick={() => setDismissPortraitTip(true)}>
-            OK
-          </button>
+        <div className="portrait-rotate-overlay">
+          <div className="portrait-rotate-card">
+            <div className="rotate-phone-icon">📱↻</div>
+            <h3>Landscape Mode Recommended</h3>
+            <p>
+              Rotate your phone sideways to steer with Tilt, Wheel, or Arrows smoothly!
+            </p>
+            <div className="pause-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={async () => {
+                  await activateMobileLandscapeAndTilt();
+                }}
+              >
+                Rotate & Lock Landscape
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setDismissPortraitTip(true)}
+              >
+                Continue in Portrait
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

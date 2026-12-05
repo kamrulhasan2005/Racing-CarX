@@ -1,16 +1,25 @@
 import { getGameModeById } from '../game/gameModes';
 
+const STEER_BADGE = {
+  tilt: { icon: '📱', label: 'TILT' },
+  buttons: { icon: '◀▶', label: 'ARROWS' },
+  wheel: { icon: '🎡', label: 'WHEEL' },
+};
+
 /**
- * Racing Gameplay HUD showing Mode objective, Mission progress, Distance, Score, Speed, and Nitro.
+ * Racing Gameplay HUD showing Mode objective, Mission progress, Steering switcher, Distance, Score, Speed, and Nitro.
  */
 export function GameplayHUD({
   stats,
+  steeringMode = 'tilt',
   onPauseToggle,
   onCameraCycle,
+  onCycleSteeringMode,
   showTouchControls,
   onToggleTouchControls,
 }) {
   const modeSpec = getGameModeById(stats.gameMode);
+  const steerMeta = STEER_BADGE[steeringMode] || STEER_BADGE.tilt;
 
   let objectiveLabel = `${stats.missionProgress?.title || 'Mission'}`;
   let objectivePct = stats.missionProgress?.pct || 0;
@@ -55,6 +64,16 @@ export function GameplayHUD({
             >
               <span>📷</span>
               <span className="hud-cam-label">{stats.cameraMode}</span>
+            </button>
+
+            <button
+              type="button"
+              className="hud-icon-btn hud-cam-btn"
+              onClick={onCycleSteeringMode}
+              title="Switch Steering Mode (Tilt / Arrows / Wheel)"
+            >
+              <span>{steerMeta.icon}</span>
+              <span className="hud-cam-label">{steerMeta.label}</span>
             </button>
 
             <button
