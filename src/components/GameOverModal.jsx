@@ -5,12 +5,24 @@ export function GameOverModal({ stats, lastXpEarned, onRetry, onOpenGarage, onMa
   const isVictory = stats.runResultType === 'victory';
   const isTimeUp = stats.runResultType === 'timeup';
 
-  const badgeText = isVictory
+  const isRaceVictory = stats.gameMode === 'race' && isVictory;
+  const posLabels = { 1: '1ST PLACE', 2: '2ND PLACE', 3: '3RD PLACE' };
+  const badgeText = isRaceVictory
+    ? posLabels[stats.racePos] || `FINISHED ${stats.racePos}/8`
+    : isVictory
     ? 'OBJECTIVE COMPLETE'
     : isTimeUp
     ? 'TIME EXPIRED'
     : 'CRASH DETECTED';
-  const titleText = isVictory ? 'Victory!' : isTimeUp ? 'Time Up!' : 'Race Over';
+  const titleText = isRaceVictory
+    ? stats.racePos === 1
+      ? 'Champion!'
+      : `Finished #${stats.racePos}`
+    : isVictory
+    ? 'Victory!'
+    : isTimeUp
+    ? 'Time Up!'
+    : 'Race Over';
 
   const xpEarned =
     lastXpEarned ?? Math.max(15, Math.round(stats.distanceMeters * 0.08 + stats.nearMisses * 20));

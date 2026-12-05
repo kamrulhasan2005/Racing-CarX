@@ -25,7 +25,12 @@ export function GameplayHUD({
   let objectivePct = stats.missionProgress?.pct || 0;
   let objectiveDetail = `${stats.missionProgress?.current || 0}/${stats.missionProgress?.target || 0} ${stats.missionProgress?.unit || ''}`;
 
-  if (stats.gameMode === 'timetrial') {
+  if (stats.gameMode === 'race') {
+    const target = modeSpec.targetDistanceMeters || 3000;
+    objectivePct = Math.min(100, Math.round((stats.distanceMeters / target) * 100));
+    objectiveLabel = `POS ${stats.racePos || 8}/8`;
+    objectiveDetail = `${objectivePct}% · 3.00 km`;
+  } else if (stats.gameMode === 'timetrial') {
     const target = modeSpec.targetDistanceMeters;
     objectivePct = Math.min(100, Math.round((stats.distanceMeters / target) * 100));
     objectiveLabel = `TIME LEFT: ${stats.timeTrialRemaining}s`;

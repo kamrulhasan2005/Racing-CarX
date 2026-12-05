@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildCarModel } from './CarBuilder';
 
 /**
- * Interactive 3D Showroom turntable stage with drag-to-orbit camera support.
+ * Interactive 3D Showroom turntable stage with silky-smooth inertial orbit camera.
  */
 export class GarageStage {
   constructor(scene) {
@@ -15,6 +15,10 @@ export class GarageStage {
     this.currentAssembly = null;
     this.orbitYaw = 0.65;
     this.orbitPitch = 0.24;
+    this.targetYaw = 0.65;
+    this.targetPitch = 0.24;
+    this.orbitVelYaw = 0;
+    this.orbitVelPitch = 0;
     this.orbitDistance = 6.2;
     this.isDragging = false;
     this.autoRotate = true;
@@ -85,19 +89,39 @@ export class GarageStage {
     if (visible) {
       this.orbitYaw = 0.65;
       this.orbitPitch = 0.24;
+      this.targetYaw = 0.65;
+      this.targetPitch = 0.24;
+      this.orbitVelYaw = 0;
+      this.orbitVelPitch = 0;
     }
   }
 
   orbitBy(deltaX, deltaY) {
-    this.orbitYaw -= deltaX * 0.008;
-    this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + deltaY * 0.005, 0.12, 0.72);
+    const dyaw = -deltaX * 0.0075;
+    const dpitch = deltaY * 0.0045;
+    this.targetYaw += dyaw;
+    this.targetPitch = THREE.MathUtils.clamp(this.targetPitch + dpitch, 0.12, 0.72);
+    this.orbitVelYaw = dyaw * 0.75;
+    this.orbitVelPitch = dpitch * 0.6;
   }
 
   update(camera, dt) {
     if (!this.group.visible) return;
-    if (!this.isDragging && this.autoRotate) {
-      this.orbitYaw += dt * 0.35;
+    if (!this.isDragging) {
+      this.targetYaw += this.orbitVelYaw;
+      this.targetPitch = THREE.MathUtils.clamp(this.targetPitch + this.orbitVelPitch, 0.12, 0.72);
+      const decay = Math.exp(-5.5 * dt);
+      this.orbitVelYaw *= decay;
+      this.orbitVelPitch *= decay;
+
+      if (this.autoRotate && Math.abs(this.orbitVelYaw) < 0.002) {
+        this.targetYaw += dt * 0.32;
+      }
     }
+
+    const smooth = 1 - Math.exp(-12 * dt);
+    this.orbitYaw = THREE.MathUtils.lerp(this.orbitYaw, this.targetYaw, smooth);
+    this.orbitPitch = THREE.MathUtils.lerp(this.orbitPitch, this.targetPitch, smooth);
 
     const horizDist = Math.cos(this.orbitPitch) * this.orbitDistance;
     const camX = Math.sin(this.orbitYaw) * horizDist;

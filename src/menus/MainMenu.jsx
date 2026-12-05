@@ -126,7 +126,7 @@ export function MainMenu({
               <small className="mode-desc-mini">{activeMode.desc}</small>
             </div>
 
-            <div className="env-chips-row">
+            <div className="env-chips-row mode-chips-row">
               {GAME_MODES.map((m) => {
                 const active = saveData.selectedGameMode === m.id;
                 return (

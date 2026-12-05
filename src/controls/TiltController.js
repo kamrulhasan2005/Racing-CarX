@@ -1,6 +1,6 @@
 /**
- * Handles mobile DeviceOrientation (gyroscope/accelerometer) tilt steering
- * across Landscape-Primary, Landscape-Secondary, and Portrait orientations.
+ * Smooth DeviceOrientation (tilt/gyroscope) steering controller
+ * with exponential frame-independent damping and progressive response curve.
  */
 export class TiltController {
   constructor(onTiltChange) {
@@ -9,10 +9,12 @@ export class TiltController {
     this.smoothedAxis = 0;
     this.zeroOffset = 0;
     this.lastRawDeg = 0;
+    this.lastTimestamp = 0;
     this.hasReading = false;
-    this.permissionState = 'unknown'; // 'unknown' | 'granted' | 'denied'
+    this.permissionState = 'unknown';
 
     this.handleOrientation = this.handleOrientation.bind(this);
+    this.handleScreenRotate = this.handleScreenRotate.bind(this);
   }
 
   static isPermissionRequired() {
@@ -42,7 +44,9 @@ export class TiltController {
     if (this.enabled) return;
     this.enabled = true;
     this.smoothedAxis = 0;
+    this.lastTimestamp = performance.now();
     window.addEventListener('deviceorientation', this.handleOrientation, true);
+    window.addEventListener('orientationchange', this.handleScreenRotate);
   }
 
   stop() {
@@ -50,9 +54,16 @@ export class TiltController {
     this.enabled = false;
     this.smoothedAxis = 0;
     window.removeEventListener('deviceorientation', this.handleOrientation, true);
+    window.removeEventListener('orientationchange', this.handleScreenRotate);
     if (this.onTiltChange) {
       this.onTiltChange(0);
     }
+  }
+
+  handleScreenRotate() {
+    // Reset smoothing smoothly when screen switches portrait <-> landscape
+    this.zeroOffset = 0;
+    this.smoothedAxis = 0;
   }
 
   calibrateCenter() {
@@ -81,17 +92,13 @@ export class TiltController {
     const angle = this.getScreenAngle();
     let rawDeg = 0;
 
-    // Map physical left/right phone tilt according to screen orientation
     if (angle === 90) {
-      // Landscape-primary (rotated left): tilting left/right maps to +beta/-beta
       rawDeg = beta ?? 0;
     } else if (angle === -90 || angle === 270) {
-      // Landscape-secondary (rotated right)
       rawDeg = -(beta ?? 0);
     } else if (angle === 180) {
       rawDeg = -(gamma ?? 0);
     } else {
-      // Portrait (0 deg)
       rawDeg = gamma ?? 0;
     }
 
@@ -99,19 +106,25 @@ export class TiltController {
     this.hasReading = true;
 
     const adjusted = rawDeg - this.zeroOffset;
-    const deadzone = 2.5;
-    const maxTiltDeg = 25;
+    const deadzone = 2.8;
+    const maxTiltDeg = 28;
 
     let targetAxis = 0;
     if (Math.abs(adjusted) > deadzone) {
       const sign = Math.sign(adjusted);
-      const effective = Math.abs(adjusted) - deadzone;
-      targetAxis = sign * Math.min(1, effective / (maxTiltDeg - deadzone));
+      const linear = Math.min(1, (Math.abs(adjusted) - deadzone) / (maxTiltDeg - deadzone));
+      // Progressive curve: gentle fine control near center, full turn on deeper tilt
+      targetAxis = sign * Math.pow(linear, 1.35);
     }
 
-    // Low-pass smoothing for steady highway steering
-    this.smoothedAxis = this.smoothedAxis * 0.62 + targetAxis * 0.38;
-    if (Math.abs(this.smoothedAxis) < 0.015) {
+    const now = performance.now();
+    const dt = Math.min(Math.max((now - this.lastTimestamp) / 1000, 0.004), 0.05);
+    this.lastTimestamp = now;
+
+    // Frame-rate-independent exponential smoothing
+    const smoothFactor = 1 - Math.exp(-10 * dt);
+    this.smoothedAxis += (targetAxis - this.smoothedAxis) * smoothFactor;
+    if (Math.abs(this.smoothedAxis) < 0.01) {
       this.smoothedAxis = 0;
     }
 

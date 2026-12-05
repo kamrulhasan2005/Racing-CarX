@@ -6,6 +6,7 @@ import { TrafficManager } from './TrafficManager';
 import { CoinManager } from './CoinManager';
 import { CollisionSystem } from './CollisionSystem';
 import { GarageStage } from './GarageStage';
+import { RaceManager } from './RaceManager';
 import { AudioManager } from './AudioManager';
 import { ParticleFX } from './ParticleFX';
 import { getAtmosphereConfig } from './EnvironmentManager';
@@ -103,7 +104,10 @@ export class GameEngine {
     this.coinManager = new CoinManager(this.scene);
     this.collisionSystem = new CollisionSystem();
     this.garageStage = new GarageStage(this.scene);
+    this.raceManager = new RaceManager(this.scene);
     this.particleFX = new ParticleFX(this.scene);
+    this.lastRacePos = 8;
+    this.racePos = 8;
     this.audioManager = new AudioManager(callbacks.soundEnabled ?? true);
 
     this.inputController = new InputController(
@@ -279,6 +283,7 @@ export class GameEngine {
     this.applySceneAtmosphere();
     this.trafficManager.reset();
     this.coinManager.reset();
+    this.raceManager.stop();
     this.particleFX.reset();
     this.playerCar.reset();
     this.rebuildRoad();
@@ -293,6 +298,7 @@ export class GameEngine {
     this.audioManager.updateDrivingAudio({ active: false });
     this.trafficManager.reset();
     this.coinManager.reset();
+    this.raceManager.stop();
     this.particleFX.reset();
     this.setHighwayVisible(false);
     this.garageStage.setVehicle(carSpec, customization);
@@ -388,6 +394,13 @@ export class GameEngine {
     this.coinManager.reset();
     this.particleFX.reset();
     this.rebuildRoad();
+    if (this.gameMode === 'race') {
+      this.raceManager.start(modeSpec.targetDistanceMeters || 3000);
+      this.racePos = 8;
+      this.lastRacePos = 8;
+    } else {
+      this.raceManager.stop();
+    }
     this.inputController.setSteeringMode(this.steeringMode, true);
     this.lastTime = performance.now();
     this.emitTelemetry(60, this.getSnapshotCarState());
@@ -487,6 +500,7 @@ export class GameEngine {
       isPaused: this.isPaused,
       isGameOver: this.isGameOver,
       runResultType: this.runResultType,
+      racePos: this.racePos,
       cameraMode: this.cameraController.currentMode.label,
       tiltAxis: this.inputController.tiltSteerAxis,
       bonusPopup: this.bonusPopup,
@@ -616,10 +630,34 @@ export class GameEngine {
 
       this.roadManager.update(this.playerCar.position.z);
       const difficultyDistance =
-        this.gameMode === 'freedrive' ? 0 : this.gameMode === 'challenge' ? this.distanceMeters + 2500 : this.distanceMeters;
+        this.gameMode === 'freedrive'
+          ? 0
+          : this.gameMode === 'challenge'
+          ? this.distanceMeters + 2500
+          : this.gameMode === 'race'
+          ? Math.min(1200, this.distanceMeters * 0.4)
+          : this.distanceMeters;
       this.trafficManager.update(this.playerCar.position.z, difficultyDistance, dt);
       const activeTraffic = this.trafficManager.getActiveVehicles();
       this.coinManager.update(this.playerCar.position.z, activeTraffic, dt);
+
+      if (this.gameMode === 'race') {
+        this.raceManager.update(this.playerCar.position.z, activeTraffic, dt);
+        this.racePos = this.raceManager.getPlayerPosition(this.playerCar.position.z);
+        if (this.racePos < this.lastRacePos) {
+          this.showBonusPopup(`OVERTAKE! POS ${this.racePos}/8`);
+          this.audioManager.playOvertake();
+        }
+        this.lastRacePos = this.racePos;
+
+        const rivalBump = this.raceManager.checkRivalBumps(this.playerCar.position);
+        if (rivalBump && this.bumpCooldown <= 0) {
+          this.playerCar.speedKmh = Math.max(70, this.playerCar.speedKmh * 0.72);
+          this.bumpCooldown = 0.75;
+          this.particleFX.emitCrashBurst(this.playerCar.position);
+          this.audioManager.playCrash();
+        }
+      }
 
       const activeCoins = this.coinManager.getActiveCoins();
       const collision = this.collisionSystem.check(
@@ -660,7 +698,16 @@ export class GameEngine {
 
       if (!this.isGameOver) {
         const modeSpec = getGameModeById(this.gameMode);
-        if (this.gameMode === 'timetrial') {
+        if (this.gameMode === 'race') {
+          const targetDist = modeSpec.targetDistanceMeters || 3000;
+          if (this.distanceMeters >= targetDist) {
+            const finalPos = this.raceManager.getPlayerPosition(this.playerCar.position.z);
+            this.racePos = finalPos;
+            const podiumCoins = finalPos === 1 ? 800 : finalPos === 2 ? 500 : finalPos === 3 ? 350 : 150;
+            const podiumXp = finalPos === 1 ? 250 : finalPos === 2 ? 160 : finalPos === 3 ? 110 : 60;
+            this.triggerRunFinish('victory', podiumCoins, podiumXp);
+          }
+        } else if (this.gameMode === 'timetrial') {
           this.timeTrialRemaining -= dt;
           if (this.distanceMeters >= modeSpec.targetDistanceMeters) {
             this.triggerRunFinish('victory', modeSpec.rewardCoins, modeSpec.rewardXp);
@@ -733,6 +780,7 @@ export class GameEngine {
     this.playerCar.dispose();
     this.trafficManager.dispose();
     this.coinManager.dispose();
+    this.raceManager.dispose();
     this.garageStage.dispose();
     this.roadManager.dispose();
     this.renderer.dispose();

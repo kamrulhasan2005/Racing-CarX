@@ -112,35 +112,47 @@ export class PlayerCar {
       if (input.right) rawSteer += 1;
     }
 
-    const steerLerp = 1 - Math.exp(-12 * dt);
+    const steerLerp = 1 - Math.exp(-8.5 * dt);
     this.steerFactor = THREE.MathUtils.lerp(this.steerFactor, rawSteer, steerLerp);
 
     const speedRatio = Math.min(this.speedKmh / 140, 1);
     const minSteerAuthority = this.speedKmh > 2 ? 0.35 : 0;
     const lateralSpeed = (minSteerAuthority + speedRatio * 0.85) * this.handlingSpeed;
 
-    this.lateralVelocity = this.steerFactor * lateralSpeed;
+    const targetLatVel = this.steerFactor * lateralSpeed;
+    this.lateralVelocity = THREE.MathUtils.lerp(
+      this.lateralVelocity,
+      targetLatVel,
+      1 - Math.exp(-11 * dt)
+    );
     this.group.position.x += this.lateralVelocity * dt;
 
     if (this.group.position.x < -this.maxLateralOffset) {
       this.group.position.x = -this.maxLateralOffset;
       this.steerFactor = Math.max(0, this.steerFactor);
+      this.lateralVelocity = Math.max(0, this.lateralVelocity);
     } else if (this.group.position.x > this.maxLateralOffset) {
       this.group.position.x = this.maxLateralOffset;
       this.steerFactor = Math.min(0, this.steerFactor);
+      this.lateralVelocity = Math.min(0, this.lateralVelocity);
     }
 
     const speedMs = this.speedKmh / 3.6;
     const forwardStep = speedMs * dt;
     this.group.position.z -= forwardStep;
 
-    const targetRoll = -this.steerFactor * 0.055 * (0.3 + speedRatio * 0.7);
-    this.rollAngle = THREE.MathUtils.lerp(this.rollAngle, targetRoll, 1 - Math.exp(-10 * dt));
-    this.pitchAngle = THREE.MathUtils.lerp(this.pitchAngle, targetPitch, 1 - Math.exp(-10 * dt));
+    const targetRoll = -this.steerFactor * 0.058 * (0.3 + speedRatio * 0.7);
+    this.rollAngle = THREE.MathUtils.lerp(this.rollAngle, targetRoll, 1 - Math.exp(-7.5 * dt));
+    this.pitchAngle = THREE.MathUtils.lerp(this.pitchAngle, targetPitch, 1 - Math.exp(-8 * dt));
 
     this.modelAssembly.chassisGroup.rotation.z = this.rollAngle;
     this.modelAssembly.chassisGroup.rotation.x = this.pitchAngle;
-    this.group.rotation.y = -this.steerFactor * 0.08 * (0.2 + speedRatio * 0.8);
+    const targetYaw = -this.steerFactor * 0.095 * (0.2 + speedRatio * 0.8);
+    this.group.rotation.y = THREE.MathUtils.lerp(
+      this.group.rotation.y,
+      targetYaw,
+      1 - Math.exp(-9 * dt)
+    );
 
     const wheelSteerRad = -this.steerFactor * 0.32;
     for (const pivot of this.modelAssembly.frontWheelSteerPivots) {

@@ -7,7 +7,7 @@ const CAMERA_MODES = [
 ];
 
 /**
- * Third-person & hood camera controller with smooth follow, speed FOV, and mode switching.
+ * Third-person & hood camera controller with damped follow, smooth lateral banking, and speed FOV.
  */
 export class CameraController {
   constructor(camera) {
@@ -18,6 +18,7 @@ export class CameraController {
     const mode = this.currentMode;
     this.currentPos = new THREE.Vector3(0, mode.height, mode.distance);
     this.lookTarget = new THREE.Vector3(0, 1.0, -mode.lookAhead);
+    this.smoothSteer = 0;
   }
 
   get currentMode() {
@@ -29,12 +30,15 @@ export class CameraController {
     return this.currentMode;
   }
 
-  /**
-   * Updates camera position, look target, and FOV smoothly.
-   */
   update(targetPos, speedKmh, steerAngle, dt) {
     const mode = this.currentMode;
     const speedRatio = Math.min(Math.max(speedKmh / 240, 0), 1);
+
+    this.smoothSteer = THREE.MathUtils.lerp(
+      this.smoothSteer,
+      steerAngle,
+      1 - Math.exp(-7 * dt)
+    );
 
     const desiredDistance = mode.id === 'hood'
       ? mode.distance
@@ -44,14 +48,14 @@ export class CameraController {
       : mode.height - speedRatio * 0.28;
 
     const lateralScale = mode.id === 'hood' ? 1.0 : 0.85;
-    const steerOffset = mode.id === 'hood' ? 0 : steerAngle * 0.35;
+    const steerOffset = mode.id === 'hood' ? 0 : this.smoothSteer * 0.42;
 
     const desiredX = targetPos.x * lateralScale + steerOffset;
     const desiredY = targetPos.y + desiredHeight;
     const desiredZ = targetPos.z + desiredDistance;
 
-    const followLerp = 1 - Math.exp(-10 * dt);
-    const lateralLerp = mode.id === 'hood' ? 1 : 1 - Math.exp(-11 * dt);
+    const followLerp = 1 - Math.exp(-8.5 * dt);
+    const lateralLerp = mode.id === 'hood' ? 1 : 1 - Math.exp(-9 * dt);
 
     this.currentPos.x = THREE.MathUtils.lerp(this.currentPos.x, desiredX, lateralLerp);
     this.currentPos.y = THREE.MathUtils.lerp(this.currentPos.y, desiredY, followLerp);
@@ -66,9 +70,16 @@ export class CameraController {
     );
     this.camera.lookAt(this.lookTarget);
 
+    // Subtle smooth camera roll when carving lanes
+    this.camera.rotation.z = THREE.MathUtils.lerp(
+      this.camera.rotation.z,
+      -this.smoothSteer * 0.024,
+      1 - Math.exp(-8 * dt)
+    );
+
     const targetFov = mode.baseFov + speedRatio * this.maxFovBoost;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-6 * dt));
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-5.5 * dt));
       this.camera.updateProjectionMatrix();
     }
   }

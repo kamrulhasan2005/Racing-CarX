@@ -1645,6 +1645,10 @@ body,
   gap: 6px;
 }
 
+.mode-chips-row {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .env-chip-btn {
   padding: 7px 4px;
   border-radius: 9px;

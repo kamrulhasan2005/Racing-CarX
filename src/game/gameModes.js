@@ -1,5 +1,15 @@
 export const GAME_MODES = [
   {
+    id: 'race',
+    name: 'Championship Race',
+    shortName: 'Race',
+    icon: '🏁',
+    desc: 'Race 7 AI rivals to the 3.00 km finish line!',
+    targetDistanceMeters: 3000,
+    rewardCoins: 800,
+    rewardXp: 250,
+  },
+  {
     id: 'endless',
     name: 'Endless Traffic',
     shortName: 'Endless',
