@@ -301,10 +301,16 @@ body,
 }
 
 .controls-cluster-left,
+.controls-cluster-center,
 .controls-cluster-right {
   display: flex;
   align-items: flex-end;
   gap: 14px;
+}
+
+.controls-cluster-center {
+  justify-content: center;
+  padding-bottom: 6px;
 }
 
 .steer-btn-group {

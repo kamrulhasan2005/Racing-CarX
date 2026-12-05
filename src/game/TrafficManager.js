@@ -254,14 +254,18 @@ export class TrafficManager {
     vehicle.mesh.visible = true;
   }
 
-  update(playerZ, distanceMeters, dt) {
+  update(playerZ, distanceMeters, dt, { spawnIntervalScale = 1, maxActive = 16 } = {}) {
     // Difficulty increases spawn rate smoothly with distance
     const difficultyRatio = Math.min(distanceMeters / 5000, 1);
-    const spawnInterval = 0.92 - difficultyRatio * 0.42;
+    const spawnInterval = (0.92 - difficultyRatio * 0.42) * spawnIntervalScale;
+
+    const activeCount = this.pool.reduce((acc, v) => acc + (v.active ? 1 : 0), 0);
 
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      this.spawnVehicle(playerZ, distanceMeters);
+      if (activeCount < maxActive) {
+        this.spawnVehicle(playerZ, distanceMeters);
+      }
       this.spawnTimer = spawnInterval * (0.75 + Math.random() * 0.5);
     }
 

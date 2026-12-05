@@ -2,9 +2,9 @@ import { useCallback, useRef, useState } from 'react';
 
 /**
  * Multi-touch & pointer driving controls supporting 3 Steering Modes:
- * - 'tilt' (Default): Clean Brake/Gas/Nitro pedals while steering via phone tilt
- * - 'buttons': Classic < > arrow buttons
- * - 'wheel': Interactive rotatable steering wheel
+ * - 'tilt' (Default): Brake on left, Nitro + Gas on right
+ * - 'buttons': < > Arrows on left, Boost in center, Brake + Gas on right
+ * - 'wheel': Steering Wheel on left, Boost in center, Brake + Gas on right
  */
 export function TouchControls({
   steeringMode = 'tilt',
@@ -46,7 +46,6 @@ export function TouchControls({
       const dx = clientX - cx;
       const dy = clientY - cy;
 
-      // Combine horizontal drag + radial angle for effortless thumb steering
       let normalized = Math.max(-1, Math.min(1, dx / (rect.width * 0.45)));
       if (Math.abs(dy) > 10 && Math.hypot(dx, dy) > 18) {
         const angleRad = Math.atan2(dx, -dy);
@@ -68,9 +67,57 @@ export function TouchControls({
     onWheelSteer?.(0);
   }, [onWheelSteer]);
 
+  const brakePedal = (
+    <button
+      type="button"
+      className={`pedal-btn brake-pedal ${isBraking ? 'pressed' : ''}`}
+      aria-label="Brake"
+      {...bindControl('brake')}
+    >
+      <span className="pedal-grip" />
+      <span className="pedal-label">BRAKE</span>
+    </button>
+  );
+
+  const gasPedal = (
+    <button
+      type="button"
+      className="pedal-btn gas-pedal"
+      aria-label="Accelerate"
+      {...bindControl('accelerate')}
+    >
+      <span className="pedal-grip" />
+      <span className="pedal-label">GAS</span>
+    </button>
+  );
+
+  const nitroButton = (
+    <button
+      type="button"
+      className={`nitro-btn ${isNitroActive ? 'active' : ''} ${nitroLevel < 5 ? 'empty' : ''}`}
+      aria-label="Nitro Boost"
+      {...bindControl('nitro')}
+    >
+      <span className="nitro-flame-icon">⚡</span>
+      <span className="nitro-btn-text">N₂O</span>
+    </button>
+  );
+
+  if (steeringMode === 'tilt') {
+    return (
+      <div className="touch-controls-layer">
+        <div className="controls-cluster-left">{brakePedal}</div>
+        <div className="controls-cluster-right">
+          {nitroButton}
+          {gasPedal}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="touch-controls-layer">
-      {/* Bottom Left: Tilt Status / Arrow Buttons / Steering Wheel + Brake */}
+      {/* Bottom Left: < > Arrows OR Steering Wheel */}
       <div className="controls-cluster-left">
         {steeringMode === 'buttons' && (
           <div className="steer-btn-group">
@@ -148,39 +195,15 @@ export function TouchControls({
             </svg>
           </div>
         )}
-
-        <button
-          type="button"
-          className={`pedal-btn brake-pedal ${isBraking ? 'pressed' : ''}`}
-          aria-label="Brake"
-          {...bindControl('brake')}
-        >
-          <span className="pedal-grip" />
-          <span className="pedal-label">BRAKE</span>
-        </button>
       </div>
 
-      {/* Bottom Right: Nitro + Accelerator */}
-      <div className="controls-cluster-right">
-        <button
-          type="button"
-          className={`nitro-btn ${isNitroActive ? 'active' : ''} ${nitroLevel < 5 ? 'empty' : ''}`}
-          aria-label="Nitro Boost"
-          {...bindControl('nitro')}
-        >
-          <span className="nitro-flame-icon">⚡</span>
-          <span className="nitro-btn-text">N₂O</span>
-        </button>
+      {/* Bottom Middle: Nitro Boost */}
+      <div className="controls-cluster-center">{nitroButton}</div>
 
-        <button
-          type="button"
-          className="pedal-btn gas-pedal"
-          aria-label="Accelerate"
-          {...bindControl('accelerate')}
-        >
-          <span className="pedal-grip" />
-          <span className="pedal-label">GAS</span>
-        </button>
+      {/* Bottom Right: Brake + Gas Pedals */}
+      <div className="controls-cluster-right">
+        {brakePedal}
+        {gasPedal}
       </div>
     </div>
   );

@@ -678,7 +678,13 @@ export class GameEngine {
             : this.gameMode === 'race'
             ? Math.min(1200, this.distanceMeters * 0.4)
             : this.distanceMeters;
-        this.trafficManager.update(this.playerCar.position.z, difficultyDistance, dt);
+        const trafficOpts =
+          this.gameMode === 'race'
+            ? { spawnIntervalScale: 2.6, maxActive: 5 }
+            : this.gameMode === 'freedrive'
+            ? { spawnIntervalScale: 1.5, maxActive: 9 }
+            : { spawnIntervalScale: 1, maxActive: 16 };
+        this.trafficManager.update(this.playerCar.position.z, difficultyDistance, dt, trafficOpts);
         const activeTraffic = this.trafficManager.getActiveVehicles();
         this.coinManager.update(this.playerCar.position.z, activeTraffic, dt);
 
