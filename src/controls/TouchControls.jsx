@@ -2,16 +2,14 @@ import { useCallback, useRef, useState } from 'react';
 
 /**
  * Multi-touch & pointer driving controls supporting 3 Steering Modes:
- * - 'tilt' (Default): Phone tilt/gyroscope indicator + Brake/Gas/Nitro pedals
+ * - 'tilt' (Default): Clean Brake/Gas/Nitro pedals while steering via phone tilt
  * - 'buttons': Classic < > arrow buttons
  * - 'wheel': Interactive rotatable steering wheel
  */
 export function TouchControls({
   steeringMode = 'tilt',
-  tiltAxis = 0,
   onControlChange,
   onWheelSteer,
-  onCalibrateTilt,
   isNitroActive,
   isBraking,
   nitroLevel,
@@ -148,26 +146,6 @@ export function TouchControls({
               <line x1="60" y1="60" x2="60" y2="106" stroke="rgba(226,232,240,0.75)" strokeWidth="8" strokeLinecap="round" />
               <circle cx="60" cy="60" r="14" fill="#0f172a" stroke="#38bdf8" strokeWidth="3" />
             </svg>
-          </div>
-        )}
-
-        {steeringMode === 'tilt' && (
-          <div className="tilt-hud-widget">
-            <div className="tilt-widget-label">TILT STEER</div>
-            <div className="tilt-bar-track">
-              <div
-                className="tilt-bar-thumb"
-                style={{ left: `${50 + tiltAxis * 42}%` }}
-              />
-            </div>
-            <button
-              type="button"
-              className="tilt-center-btn"
-              onClick={onCalibrateTilt}
-              title="Re-center phone tilt"
-            >
-              ⌖ Center
-            </button>
           </div>
         )}
 

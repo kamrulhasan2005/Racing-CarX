@@ -436,10 +436,8 @@ export default function App() {
           {saveData.settings.showTouchControls && !stats.isGameOver && !stats.isPaused && (
             <TouchControls
               steeringMode={saveData.settings.steeringMode || 'tilt'}
-              tiltAxis={stats.tiltAxis}
               onControlChange={handleTouchControl}
               onWheelSteer={handleWheelSteer}
-              onCalibrateTilt={handleCalibrateTilt}
               isNitroActive={stats.isNitroActive}
               isBraking={stats.isBraking}
               nitroLevel={stats.nitro}
