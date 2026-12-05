@@ -10,7 +10,7 @@ import { GAME_MODES, getGameModeById } from '../game/gameModes';
 import { MISSIONS } from '../missions/missionsData';
 
 /**
- * Premium racing Main Menu with Game Mode, Environment, Time of Day, and Missions access.
+ * Scrollable, mobile-first Main Menu with prominent central/top PLAY button.
  */
 export function MainMenu({
   saveData,
@@ -71,51 +71,56 @@ export function MainMenu({
         </div>
       </header>
 
-      {/* Center Content: Selected Car Card + Navigation */}
+      {/* Center Content: PLAY & Mode Actions positioned high/middle for instant access */}
       <div className="menu-center-grid">
-        <section className="menu-car-card">
-          <div className="car-card-kicker">SELECTED VEHICLE · {selectedCar.category}</div>
-          <h2 className="car-card-name">{selectedCar.name}</h2>
-
-          <div className="car-stat-bars">
-            <div className="stat-bar-row">
-              <span>TOP SPEED</span>
-              <div className="stat-track">
-                <div
-                  className="stat-fill"
-                  style={{ width: `${Math.min(100, Math.round((effectiveStats.topSpeed / 400) * 100))}%` }}
-                />
-              </div>
-              <strong>{effectiveStats.topSpeed}</strong>
-            </div>
-
-            <div className="stat-bar-row">
-              <span>ACCEL</span>
-              <div className="stat-track">
-                <div className="stat-fill" style={{ width: `${effectiveStats.acceleration}%` }} />
-              </div>
-              <strong>{effectiveStats.acceleration}</strong>
-            </div>
-
-            <div className="stat-bar-row">
-              <span>HANDLING</span>
-              <div className="stat-track">
-                <div className="stat-fill" style={{ width: `${effectiveStats.handling}%` }} />
-              </div>
-              <strong>{effectiveStats.handling}</strong>
-            </div>
-
-            <div className="stat-bar-row">
-              <span>BRAKING</span>
-              <div className="stat-track">
-                <div className="stat-fill" style={{ width: `${effectiveStats.braking}%` }} />
-              </div>
-              <strong>{effectiveStats.braking}</strong>
-            </div>
-          </div>
-        </section>
-
         <nav className="menu-actions-panel">
+          <button type="button" className="menu-play-btn" onClick={onPlay}>
+            <div className="play-btn-row">
+              <span>▶ PLAY {activeMode.shortName.toUpperCase()}</span>
+              <span className="play-env-pill">{activeEnv.icon} {activeEnv.name.split(' ')[0]}</span>
+            </div>
+            <small>{selectedCar.name} · {saveData.selectedTimeOfDay === 'day' ? 'Daylight' : 'Evening Sunset'}</small>
+          </button>
+
+          <div className="menu-secondary-grid menu-three-grid">
+            <button type="button" className="menu-tile-btn" onClick={onOpenGarage}>
+              <span className="tile-icon">🏎️</span>
+              <span className="tile-title">Garage</span>
+              <span className="tile-sub">{saveData.ownedCarIds.length}/10 Cars</span>
+            </button>
+
+            <button type="button" className="menu-tile-btn" onClick={onOpenUpgrades}>
+              <span className="tile-icon">🔧</span>
+              <span className="tile-title">Upgrade</span>
+              <span className="tile-sub">Tune & Paint</span>
+            </button>
+
+            <button type="button" className="menu-tile-btn" onClick={onOpenMissions}>
+              <span className="tile-icon">🎯</span>
+              <span className="tile-title">Missions</span>
+              <span className="tile-sub">{completedCount}/{MISSIONS.length} Done</span>
+            </button>
+
+            <button type="button" className="menu-tile-btn" onClick={onOpenDailyRewards}>
+              {rewardReady && <span className="notify-dot" />}
+              <span className="tile-icon">🎁</span>
+              <span className="tile-title">Rewards</span>
+              <span className="tile-sub">{rewardReady ? 'Claim!' : 'Claimed'}</span>
+            </button>
+
+            <button type="button" className="menu-tile-btn" onClick={onOpenStats}>
+              <span className="tile-icon">📊</span>
+              <span className="tile-title">Stats</span>
+              <span className="tile-sub">{saveData.totalRaces} Races</span>
+            </button>
+
+            <button type="button" className="menu-tile-btn" onClick={onOpenSettings}>
+              <span className="tile-icon">⚙️</span>
+              <span className="tile-title">Settings</span>
+              <span className="tile-sub">{saveData.settings.graphics.toUpperCase()}</span>
+            </button>
+          </div>
+
           {/* Game Mode Selector */}
           <div className="env-selector-card">
             <div className="env-selector-head">
@@ -185,51 +190,49 @@ export function MainMenu({
               })}
             </div>
           </div>
-
-          <button type="button" className="menu-play-btn" onClick={onPlay}>
-            <span>PLAY {activeMode.shortName.toUpperCase()}</span>
-            <small>{activeEnv.name} · {saveData.selectedTimeOfDay === 'day' ? 'Daylight' : 'Evening Sunset'}</small>
-          </button>
-
-          <div className="menu-secondary-grid menu-three-grid">
-            <button type="button" className="menu-tile-btn" onClick={onOpenGarage}>
-              <span className="tile-icon">🏎️</span>
-              <span className="tile-title">Garage</span>
-              <span className="tile-sub">{saveData.ownedCarIds.length}/10 Cars</span>
-            </button>
-
-            <button type="button" className="menu-tile-btn" onClick={onOpenUpgrades}>
-              <span className="tile-icon">🔧</span>
-              <span className="tile-title">Upgrade</span>
-              <span className="tile-sub">Tune & Paint</span>
-            </button>
-
-            <button type="button" className="menu-tile-btn" onClick={onOpenMissions}>
-              <span className="tile-icon">🎯</span>
-              <span className="tile-title">Missions</span>
-              <span className="tile-sub">{completedCount}/{MISSIONS.length} Done</span>
-            </button>
-
-            <button type="button" className="menu-tile-btn" onClick={onOpenDailyRewards}>
-              {rewardReady && <span className="notify-dot" />}
-              <span className="tile-icon">🎁</span>
-              <span className="tile-title">Rewards</span>
-              <span className="tile-sub">{rewardReady ? 'Claim!' : 'Claimed'}</span>
-            </button>
-
-            <button type="button" className="menu-tile-btn" onClick={onOpenStats}>
-              <span className="tile-icon">📊</span>
-              <span className="tile-title">Stats</span>
-              <span className="tile-sub">{saveData.totalRaces} Races</span>
-            </button>
-
-            <button type="button" className="menu-tile-btn" onClick={onOpenSettings}>
-              <span className="tile-icon">⚙️</span>
-              <span className="tile-title">Settings</span>
-              <span className="tile-sub">{saveData.settings.graphics.toUpperCase()}</span>
-            </button>
-          </div>
         </nav>
+
+        <section className="menu-car-card">
+          <div className="car-card-kicker">SELECTED VEHICLE · {selectedCar.category}</div>
+          <h2 className="car-card-name">{selectedCar.name}</h2>
+
+          <div className="car-stat-bars">
+            <div className="stat-bar-row">
+              <span>TOP SPEED</span>
+              <div className="stat-track">
+                <div
+                  className="stat-fill"
+                  style={{ width: `${Math.min(100, Math.round((effectiveStats.topSpeed / 400) * 100))}%` }}
+                />
+              </div>
+              <strong>{effectiveStats.topSpeed}</strong>
+            </div>
+
+            <div className="stat-bar-row">
+              <span>ACCEL</span>
+              <div className="stat-track">
+                <div className="stat-fill" style={{ width: `${effectiveStats.acceleration}%` }} />
+              </div>
+              <strong>{effectiveStats.acceleration}</strong>
+            </div>
+
+            <div className="stat-bar-row">
+              <span>HANDLING</span>
+              <div className="stat-track">
+                <div className="stat-fill" style={{ width: `${effectiveStats.handling}%` }} />
+              </div>
+              <strong>{effectiveStats.handling}</strong>
+            </div>
+
+            <div className="stat-bar-row">
+              <span>BRAKING</span>
+              <div className="stat-track">
+                <div className="stat-fill" style={{ width: `${effectiveStats.braking}%` }} />
+              </div>
+              <strong>{effectiveStats.braking}</strong>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   );

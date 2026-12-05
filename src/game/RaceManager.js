@@ -10,7 +10,7 @@ const LANE_CENTERS = Array.from({ length: ROAD_CONFIG.laneCount }, (_, i) => {
 
 const RIVAL_PAINTS = ['#2563eb', '#eab308', '#10b981', '#f97316', '#8b5cf6', '#ec4899', '#06b6d4'];
 
-function createCheckeredBannerTexture() {
+function createCheckeredBannerTexture(labelText = '') {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
@@ -23,14 +23,63 @@ function createCheckeredBannerTexture() {
       ctx.fillRect(x, y, sq, sq);
     }
   }
+  if (labelText) {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(140, 22, 232, 84);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(140, 22, 232, 84);
+    ctx.fillStyle = '#facc15';
+    ctx.font = '900 54px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labelText, 256, 66);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createRivalBadgeTexture(rankNumber, accentHex) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+
+  // Pill background
+  ctx.fillStyle = 'rgba(10, 17, 32, 0.92)';
+  ctx.beginPath();
+  ctx.roundRect(24, 10, 208, 92, 26);
+  ctx.fill();
+
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = accentHex;
+  ctx.stroke();
+
+  // Rank number (#1..#8)
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 56px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`#${rankNumber}`, 128, 58);
+
+  // Downward pointer triangle
+  ctx.fillStyle = accentHex;
+  ctx.beginPath();
+  ctx.moveTo(106, 106);
+  ctx.lineTo(150, 106);
+  ctx.lineTo(128, 146);
+  ctx.closePath();
+  ctx.fill();
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 /**
- * Manages 7 AI rival racers, lane-changing AI, live race position (1..8),
- * and the checkered 3D Finish Line arch for Championship Race mode.
+ * Manages 7 AI rival racers with floating #1..#8 number badges,
+ * simultaneous 8-car starting grid, and 3D Start/Finish checkered arches.
  */
 export class RaceManager {
   constructor(scene) {
@@ -38,19 +87,40 @@ export class RaceManager {
     this.rivals = [];
     this.active = false;
     this.raceDistanceMeters = 3000;
+    this.startArch = null;
     this.finishArch = null;
+    this.rankBadgeTextures = [];
+
+    // Pre-generate #1..#8 textures for zero-allocation rank updates
+    for (let r = 1; r <= 8; r += 1) {
+      const color = r === 1 ? '#facc15' : r <= 3 ? '#38bdf8' : '#f97316';
+      this.rankBadgeTextures.push(createRivalBadgeTexture(r, color));
+    }
 
     this.buildRivals();
-    this.buildFinishArch();
+    this.buildArches();
   }
 
   buildRivals() {
     for (let i = 0; i < 7; i += 1) {
       const spec = CAR_CATALOG[(i + 1) % CAR_CATALOG.length];
+      const paint = RIVAL_PAINTS[i % RIVAL_PAINTS.length];
       const assembly = buildCarModel(spec, {
-        paintColor: RIVAL_PAINTS[i % RIVAL_PAINTS.length],
+        paintColor: paint,
         spoilerStyle: i % 2 === 0 ? 'gt' : 'active',
       });
+
+      const spriteMat = new THREE.SpriteMaterial({
+        map: this.rankBadgeTextures[i],
+        transparent: true,
+        depthTest: false,
+      });
+      const badgeSprite = new THREE.Sprite(spriteMat);
+      badgeSprite.position.set(0, 2.35, 0);
+      badgeSprite.scale.set(1.75, 1.1, 1);
+      badgeSprite.renderOrder = 10;
+      assembly.root.add(badgeSprite);
+
       assembly.root.visible = false;
       this.scene.add(assembly.root);
 
@@ -58,17 +128,19 @@ export class RaceManager {
         id: i,
         name: spec.name,
         assembly,
-        laneIndex: i % ROAD_CONFIG.laneCount,
-        targetX: LANE_CENTERS[i % ROAD_CONFIG.laneCount],
-        baseSpeedKmh: 152 + i * 9,
-        currentSpeedKmh: 152 + i * 9,
+        badgeSprite,
+        laneIndex: 0,
+        targetX: 0,
+        baseSpeedKmh: 162 + i * 8,
+        currentSpeedKmh: 0,
         laneCooldown: 0,
+        lastDisplayedRank: i + 1,
       });
     }
   }
 
-  buildFinishArch() {
-    this.finishArch = new THREE.Group();
+  createArchMesh(labelText) {
+    const arch = new THREE.Group();
     const roadW = ROAD_CONFIG.roadWidth;
     const halfW = roadW / 2;
 
@@ -78,49 +150,74 @@ export class RaceManager {
     for (const side of [-1, 1]) {
       const pillar = new THREE.Mesh(pillarGeo, pillarMat);
       pillar.position.set(side * (halfW + 0.6), 4.25, 0);
-      this.finishArch.add(pillar);
+      arch.add(pillar);
     }
 
-    this.bannerTex = createCheckeredBannerTexture();
+    const bannerTex = createCheckeredBannerTexture(labelText);
     const banner = new THREE.Mesh(
-      new THREE.BoxGeometry(roadW + 2.2, 2.0, 0.6),
-      new THREE.MeshBasicMaterial({ map: this.bannerTex })
+      new THREE.BoxGeometry(roadW + 2.2, 2.1, 0.6),
+      new THREE.MeshBasicMaterial({ map: bannerTex })
     );
     banner.position.set(0, 7.6, 0);
-    this.finishArch.add(banner);
+    arch.add(banner);
 
-    // Checkered road strip
     const line = new THREE.Mesh(
       new THREE.PlaneGeometry(roadW, 2.4),
-      new THREE.MeshBasicMaterial({ map: this.bannerTex })
+      new THREE.MeshBasicMaterial({ map: bannerTex })
     );
     line.rotation.x = -Math.PI / 2;
     line.position.y = 0.03;
-    this.finishArch.add(line);
+    arch.add(line);
 
-    this.finishArch.visible = false;
-    this.scene.add(this.finishArch);
+    arch.visible = false;
+    this.scene.add(arch);
+    return { arch, bannerTex };
+  }
+
+  buildArches() {
+    const startObj = this.createArchMesh('START');
+    this.startArch = startObj.arch;
+    this.startTex = startObj.bannerTex;
+
+    const finishObj = this.createArchMesh('FINISH');
+    this.finishArch = finishObj.arch;
+    this.finishTex = finishObj.bannerTex;
   }
 
   start(raceDistanceMeters = 3000) {
     this.active = true;
     this.raceDistanceMeters = raceDistanceMeters;
 
-    this.rivals.forEach((rival, idx) => {
-      const laneIdx = idx % ROAD_CONFIG.laneCount;
-      rival.laneIndex = laneIdx;
-      rival.targetX = LANE_CENTERS[laneIdx];
-      rival.currentSpeedKmh = 148 + idx * 8;
-      rival.laneCooldown = 1.0 + idx * 0.3;
+    // Simultaneous 2-row x 4-lane Starting Grid (Player is in Lane 2, Row 2 at z=0)
+    const gridSlots = [
+      { lane: 0, z: -10 },
+      { lane: 1, z: -10 },
+      { lane: 2, z: -10 },
+      { lane: 3, z: -10 },
+      { lane: 0, z: 0 },
+      { lane: 1, z: 0 },
+      { lane: 3, z: 0 },
+    ];
 
-      const startZ = -14 - idx * 14;
-      rival.assembly.root.position.set(rival.targetX, 0, startZ);
+    this.rivals.forEach((rival, idx) => {
+      const slot = gridSlots[idx];
+      rival.laneIndex = slot.lane;
+      rival.targetX = LANE_CENTERS[slot.lane];
+      rival.currentSpeedKmh = 0; // Launch together on GO!
+      rival.laneCooldown = 1.2 + idx * 0.25;
+
+      rival.assembly.root.position.set(rival.targetX, 0, slot.z);
       rival.assembly.root.rotation.y = 0;
       rival.assembly.root.visible = true;
     });
 
+    this.startArch.position.set(0, 0, -18);
+    this.startArch.visible = true;
+
     this.finishArch.position.set(0, 0, -raceDistanceMeters);
     this.finishArch.visible = true;
+
+    this.updateRankBadges(0);
   }
 
   stop() {
@@ -128,9 +225,8 @@ export class RaceManager {
     for (const rival of this.rivals) {
       rival.assembly.root.visible = false;
     }
-    if (this.finishArch) {
-      this.finishArch.visible = false;
-    }
+    if (this.startArch) this.startArch.visible = false;
+    if (this.finishArch) this.finishArch.visible = false;
   }
 
   getPlayerPosition(playerZ) {
@@ -141,6 +237,25 @@ export class RaceManager {
       }
     }
     return aheadCount + 1;
+  }
+
+  updateRankBadges(playerZ) {
+    // Sort all 8 racers by Z (more negative = further ahead = Rank 1)
+    const entries = [{ isPlayer: true, z: playerZ }];
+    for (const rival of this.rivals) {
+      entries.push({ isPlayer: false, rival, z: rival.assembly.root.position.z });
+    }
+    entries.sort((a, b) => a.z - b.z);
+
+    entries.forEach((entry, idx) => {
+      if (entry.isPlayer) return;
+      const rank = idx + 1;
+      if (entry.rival.lastDisplayedRank !== rank) {
+        entry.rival.lastDisplayedRank = rank;
+        entry.rival.badgeSprite.material.map = this.rankBadgeTextures[rank - 1];
+        entry.rival.badgeSprite.material.needsUpdate = true;
+      }
+    });
   }
 
   checkRivalBumps(playerPos) {
@@ -161,16 +276,14 @@ export class RaceManager {
       const pos = rival.assembly.root.position;
       rival.laneCooldown -= dt;
 
-      // Gentle rubber-banding so race stays competitive and fun
-      const gapToPlayer = playerZ - pos.z; // positive = rival is ahead
+      const gapToPlayer = playerZ - pos.z;
       let targetSpeed = rival.baseSpeedKmh;
-      if (gapToPlayer > 140) {
-        targetSpeed -= 22;
-      } else if (gapToPlayer < -75) {
-        targetSpeed += 38;
+      if (gapToPlayer > 130) {
+        targetSpeed -= 24;
+      } else if (gapToPlayer < -70) {
+        targetSpeed += 42;
       }
 
-      // Check for traffic ahead in same lane and steer around smoothly
       const blockedAhead = trafficVehicles.some(
         (v) =>
           v.laneIndex === rival.laneIndex &&
@@ -191,39 +304,41 @@ export class RaceManager {
         if (safeLane !== undefined) {
           rival.laneIndex = safeLane;
           rival.targetX = LANE_CENTERS[safeLane];
-          rival.laneCooldown = 1.4;
+          rival.laneCooldown = 1.3;
         } else {
           targetSpeed = Math.min(targetSpeed, 85);
         }
       }
 
-      rival.currentSpeedKmh += (targetSpeed - rival.currentSpeedKmh) * (1 - Math.exp(-2.8 * dt));
+      // Smooth launch acceleration from 0 km/h on GO!
+      const accelRate = rival.currentSpeedKmh < targetSpeed ? 1.85 : 2.6;
+      rival.currentSpeedKmh += (targetSpeed - rival.currentSpeedKmh) * (1 - Math.exp(-accelRate * dt));
       const step = (rival.currentSpeedKmh / 3.6) * dt;
       pos.z -= step;
 
-      // Smooth lane change X & subtle yaw
       const dx = rival.targetX - pos.x;
       pos.x += dx * (1 - Math.exp(-5.5 * dt));
       rival.assembly.root.rotation.y = THREE.MathUtils.clamp(-dx * 0.08, -0.14, 0.14);
 
-      // Spin rival wheels
       const wheelDelta = step / rival.assembly.wheelRadius;
       for (const w of rival.assembly.allWheelSpinMeshes) {
         w.rotation.x -= wheelDelta;
       }
     }
+
+    this.updateRankBadges(playerZ);
   }
 
   dispose() {
     for (const rival of this.rivals) {
+      rival.badgeSprite.material.dispose();
       this.scene.remove(rival.assembly.root);
     }
     this.rivals = [];
-    if (this.finishArch) {
-      this.scene.remove(this.finishArch);
-    }
-    if (this.bannerTex) {
-      this.bannerTex.dispose();
-    }
+    for (const tex of this.rankBadgeTextures) tex.dispose();
+    if (this.startArch) this.scene.remove(this.startArch);
+    if (this.finishArch) this.scene.remove(this.finishArch);
+    if (this.startTex) this.startTex.dispose();
+    if (this.finishTex) this.finishTex.dispose();
   }
 }

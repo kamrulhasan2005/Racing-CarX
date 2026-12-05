@@ -142,6 +142,15 @@ export function GameplayHUD({
         </div>
       </div>
 
+      {stats.countdownText && (
+        <div
+          className={`race-countdown-banner ${stats.countdownText === 'GO!' ? 'go' : ''}`}
+          key={stats.countdownText}
+        >
+          {stats.countdownText}
+        </div>
+      )}
+
       {stats.bonusPopup && (
         <div className="hud-bonus-toast" key={stats.bonusPopup.id}>
           {stats.bonusPopup.text}

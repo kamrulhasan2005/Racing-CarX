@@ -622,9 +622,14 @@ body,
   inset: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: max(18px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
-  background: radial-gradient(circle at 50% 45%, rgba(7, 11, 20, 0.15), rgba(7, 11, 20, 0.72));
+  justify-content: flex-start;
+  gap: 16px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: radial-gradient(circle at 50% 45%, rgba(7, 11, 20, 0.2), rgba(7, 11, 20, 0.76));
   z-index: 10;
 }
 
@@ -721,10 +726,12 @@ body,
 
 .menu-center-grid {
   display: flex;
-  align-items: flex-end;
+  flex-direction: row-reverse;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 20px;
+  gap: 18px;
   flex-wrap: wrap;
+  margin-top: auto;
 }
 
 .menu-car-card {
@@ -793,29 +800,47 @@ body,
 }
 
 .menu-play-btn {
-  padding: 16px 22px;
+  width: 100%;
+  padding: 15px 18px;
   border-radius: 14px;
-  border: 1px solid rgba(56, 189, 248, 0.65);
+  border: 1px solid rgba(56, 189, 248, 0.75);
   background: linear-gradient(135deg, #0284c7, #2563eb);
   color: #ffffff;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
-  box-shadow: 0 14px 36px rgba(37, 99, 235, 0.45);
+  gap: 4px;
+  box-shadow: 0 14px 36px rgba(37, 99, 235, 0.5);
   transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 
-.menu-play-btn span {
-  font-size: 1.35rem;
+.play-btn-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.play-btn-row > span:first-child {
+  font-size: 1.25rem;
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
+}
+
+.play-env-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  font-size: 0.72rem;
+  font-weight: 800;
 }
 
 .menu-play-btn small {
   font-size: 0.76rem;
-  color: rgba(248, 250, 252, 0.85);
+  color: rgba(248, 250, 252, 0.88);
 }
 
 .menu-play-btn:hover {
@@ -1948,6 +1973,39 @@ body,
   color: var(--text-muted);
   margin-bottom: 18px;
   line-height: 1.45;
+}
+
+/* Race 3-2-1-GO Countdown Banner */
+.race-countdown-banner {
+  position: absolute;
+  top: 34%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 4.8rem;
+  font-weight: 900;
+  font-style: italic;
+  color: #facc15;
+  text-shadow: 0 0 36px rgba(250, 204, 21, 0.85), 0 6px 20px rgba(0, 0, 0, 0.7);
+  letter-spacing: 0.06em;
+  pointer-events: none;
+  animation: countdownPop 0.35s ease-out;
+  z-index: 16;
+}
+
+.race-countdown-banner.go {
+  color: #4ade80;
+  text-shadow: 0 0 42px rgba(74, 222, 128, 0.95), 0 6px 20px rgba(0, 0, 0, 0.7);
+}
+
+@keyframes countdownPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.45);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
 }
 
 @media (max-width: 640px) {

@@ -58,6 +58,7 @@ export default function App() {
     isGameOver: false,
     runResultType: 'crash',
     racePos: 8,
+    countdownText: null,
     cameraMode: 'Chase',
     tiltAxis: 0,
     bonusPopup: null,

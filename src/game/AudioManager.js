@@ -1,7 +1,7 @@
 /**
  * Procedural Web Audio API sound engine for Racing-CarX.
- * Features a warm 6-gear sports-car engine synthesizer, turbo blow-off,
- * smooth gear shifts, tire screech, and crisp racing SFX.
+ * Uses warm sine/triangle harmonics + brown-noise exhaust rumble (no harsh sawtooth buzz)
+ * with realistic 6-gear RPM shifting and race countdown tones.
  */
 export class AudioManager {
   constructor(enabled = true) {
@@ -10,14 +10,16 @@ export class AudioManager {
     this.masterGain = null;
     this.compressor = null;
     this.noiseBuffer = null;
+    this.brownBuffer = null;
     this.isInitialized = false;
 
-    // Engine voice nodes
-    this.engineOscA = null;
-    this.engineOscB = null;
-    this.engineSubOsc = null;
+    this.engineFundOsc = null;
+    this.engineHarmOsc = null;
+    this.engineThirdOsc = null;
     this.engineFilter = null;
     this.engineGain = null;
+    this.rumbleGain = null;
+    this.rumbleFilter = null;
     this.nitroGain = null;
     this.brakeGain = null;
 
@@ -39,96 +41,105 @@ export class AudioManager {
     }
   }
 
-  createWarmDriveCurve(amount = 18) {
-    const samples = 1024;
-    const curve = new Float32Array(samples);
-    for (let i = 0; i < samples; i += 1) {
-      const x = (i * 2) / samples - 1;
-      curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
-    }
-    return curve;
-  }
-
   initContext() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
 
     this.ctx = new AudioCtx();
 
-    // Gentle compressor keeps engine + SFX punchy without clipping
     this.compressor = this.ctx.createDynamicsCompressor();
-    this.compressor.threshold.value = -14;
+    this.compressor.threshold.value = -16;
     this.compressor.knee.value = 18;
     this.compressor.ratio.value = 4;
     this.compressor.connect(this.ctx.destination);
 
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = this.enabled ? 0.42 : 0;
+    this.masterGain.gain.value = this.enabled ? 0.45 : 0;
     this.masterGain.connect(this.compressor);
 
-    // 1.5s white noise buffer for nitro, skid, and crash
     const sampleRate = this.ctx.sampleRate;
-    this.noiseBuffer = this.ctx.createBuffer(1, Math.floor(sampleRate * 1.5), sampleRate);
-    const data = this.noiseBuffer.getChannelData(0);
-    for (let i = 0; i < data.length; i += 1) {
-      data[i] = Math.random() * 2 - 1;
+    const len = Math.floor(sampleRate * 2);
+
+    // White noise for nitro / brake / crash
+    this.noiseBuffer = this.ctx.createBuffer(1, len, sampleRate);
+    const white = this.noiseBuffer.getChannelData(0);
+    for (let i = 0; i < len; i += 1) {
+      white[i] = Math.random() * 2 - 1;
     }
 
-    // Warm 3-oscillator V8/Supercar engine voice
-    this.engineOscA = this.ctx.createOscillator();
-    this.engineOscA.type = 'sawtooth';
-    this.engineOscA.frequency.value = 52;
+    // Smooth Brown noise for deep exhaust rumble
+    this.brownBuffer = this.ctx.createBuffer(1, len, sampleRate);
+    const brown = this.brownBuffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < len; i += 1) {
+      const w = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.03 * w) / 1.03;
+      brown[i] = lastOut * 3.2;
+    }
 
-    this.engineOscB = this.ctx.createOscillator();
-    this.engineOscB.type = 'triangle';
-    this.engineOscB.frequency.value = 104;
-    this.engineOscB.detune.value = 7;
+    // Warm 3-harmonic engine voice (smooth sine + triangle, zero harsh buzz)
+    this.engineFundOsc = this.ctx.createOscillator();
+    this.engineFundOsc.type = 'sine';
+    this.engineFundOsc.frequency.value = 58;
 
-    this.engineSubOsc = this.ctx.createOscillator();
-    this.engineSubOsc.type = 'sine';
-    this.engineSubOsc.frequency.value = 34;
+    this.engineHarmOsc = this.ctx.createOscillator();
+    this.engineHarmOsc.type = 'triangle';
+    this.engineHarmOsc.frequency.value = 116;
 
-    const oscAGain = this.ctx.createGain();
-    oscAGain.gain.value = 0.28;
-    const oscBGain = this.ctx.createGain();
-    oscBGain.gain.value = 0.45;
-    const subGain = this.ctx.createGain();
-    subGain.gain.value = 0.55;
+    this.engineThirdOsc = this.ctx.createOscillator();
+    this.engineThirdOsc.type = 'sine';
+    this.engineThirdOsc.frequency.value = 174;
 
-    const shaper = this.ctx.createWaveShaper();
-    shaper.curve = this.createWarmDriveCurve(12);
-    shaper.oversample = '2x';
+    const fundGain = this.ctx.createGain();
+    fundGain.gain.value = 0.65;
+    const harmGain = this.ctx.createGain();
+    harmGain.gain.value = 0.28;
+    const thirdGain = this.ctx.createGain();
+    thirdGain.gain.value = 0.12;
 
     this.engineFilter = this.ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.value = 240;
-    this.engineFilter.Q.value = 1.6;
+    this.engineFilter.frequency.value = 280;
+    this.engineFilter.Q.value = 0.9;
 
     this.engineGain = this.ctx.createGain();
     this.engineGain.gain.value = 0;
 
-    this.engineOscA.connect(oscAGain);
-    this.engineOscB.connect(oscBGain);
-    this.engineSubOsc.connect(subGain);
-    oscAGain.connect(shaper);
-    oscBGain.connect(shaper);
-    subGain.connect(shaper);
-    shaper.connect(this.engineFilter);
+    this.engineFundOsc.connect(fundGain);
+    this.engineHarmOsc.connect(harmGain);
+    this.engineThirdOsc.connect(thirdGain);
+    fundGain.connect(this.engineFilter);
+    harmGain.connect(this.engineFilter);
+    thirdGain.connect(this.engineFilter);
     this.engineFilter.connect(this.engineGain);
     this.engineGain.connect(this.masterGain);
 
-    this.engineOscA.start();
-    this.engineOscB.start();
-    this.engineSubOsc.start();
+    this.engineFundOsc.start();
+    this.engineHarmOsc.start();
+    this.engineThirdOsc.start();
 
-    // Smooth Nitro Turbine Layer
+    // Exhaust rumble layer (brown noise)
+    const rumbleSrc = this.ctx.createBufferSource();
+    rumbleSrc.buffer = this.brownBuffer;
+    rumbleSrc.loop = true;
+    this.rumbleFilter = this.ctx.createBiquadFilter();
+    this.rumbleFilter.type = 'lowpass';
+    this.rumbleFilter.frequency.value = 210;
+    this.rumbleGain = this.ctx.createGain();
+    this.rumbleGain.gain.value = 0;
+    rumbleSrc.connect(this.rumbleFilter);
+    this.rumbleFilter.connect(this.rumbleGain);
+    this.rumbleGain.connect(this.masterGain);
+    rumbleSrc.start();
+
+    // Nitro turbine whoosh layer
     const nitroSrc = this.ctx.createBufferSource();
     nitroSrc.buffer = this.noiseBuffer;
     nitroSrc.loop = true;
     const nitroFilter = this.ctx.createBiquadFilter();
     nitroFilter.type = 'bandpass';
-    nitroFilter.frequency.value = 720;
-    nitroFilter.Q.value = 1.8;
+    nitroFilter.frequency.value = 650;
+    nitroFilter.Q.value = 1.6;
     this.nitroGain = this.ctx.createGain();
     this.nitroGain.gain.value = 0;
     nitroSrc.connect(nitroFilter);
@@ -136,14 +147,14 @@ export class AudioManager {
     this.nitroGain.connect(this.masterGain);
     nitroSrc.start();
 
-    // Tire Skid Layer
+    // Brake tire skid layer
     const brakeSrc = this.ctx.createBufferSource();
     brakeSrc.buffer = this.noiseBuffer;
     brakeSrc.loop = true;
     const brakeFilter = this.ctx.createBiquadFilter();
     brakeFilter.type = 'bandpass';
-    brakeFilter.frequency.value = 1750;
-    brakeFilter.Q.value = 6.5;
+    brakeFilter.frequency.value = 1650;
+    brakeFilter.Q.value = 6.0;
     this.brakeGain = this.ctx.createGain();
     this.brakeGain.gain.value = 0;
     brakeSrc.connect(brakeFilter);
@@ -157,16 +168,13 @@ export class AudioManager {
   setEnabled(enabled) {
     this.enabled = enabled;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(enabled ? 0.42 : 0, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(enabled ? 0.45 : 0, this.ctx.currentTime, 0.04);
     }
     if (enabled && !this.isInitialized) {
       this.unlock();
     }
   }
 
-  /**
-   * Computes realistic 6-gear RPM curve from current speed (km/h).
-   */
   computeGearAndRpm(speedKmh) {
     const gearThresholds = [0, 52, 98, 148, 200, 255, 360];
     let gear = 1;
@@ -180,14 +188,8 @@ export class AudioManager {
     const low = gearThresholds[gear - 1];
     const high = gearThresholds[gear];
     const span = Math.max(1, high - low);
-    const rpmNorm = Math.min(1, Math.max(0.18, (speedKmh - low) / span * 0.78 + 0.22));
+    const rpmNorm = Math.min(1, Math.max(0.15, ((speedKmh - low) / span) * 0.8 + 0.2));
     return { gear, rpmNorm };
-  }
-
-  playGearShiftPop() {
-    if (!this.enabled || !this.isInitialized || !this.ctx) return;
-    // Subtle exhaust pop + turbo chirp on upshift
-    this.playTone(135, 62, 0.08, 'triangle', 0.14);
   }
 
   updateDrivingAudio({ active, speedKmh, isNitroActive, isBraking }) {
@@ -195,7 +197,8 @@ export class AudioManager {
     const now = this.ctx.currentTime;
 
     if (!active || !this.enabled) {
-      this.engineGain.gain.setTargetAtTime(0, now, 0.07);
+      this.engineGain.gain.setTargetAtTime(0, now, 0.08);
+      this.rumbleGain.gain.setTargetAtTime(0, now, 0.08);
       this.nitroGain.gain.setTargetAtTime(0, now, 0.05);
       this.brakeGain.gain.setTargetAtTime(0, now, 0.05);
       this.lastGear = 1;
@@ -203,9 +206,8 @@ export class AudioManager {
     }
 
     const { gear, rpmNorm } = this.computeGearAndRpm(speedKmh);
-    if (gear > this.lastGear && speedKmh > 40) {
-      this.playGearShiftPop();
-      this.shiftDipTimer = 0.09;
+    if (gear > this.lastGear && speedKmh > 38) {
+      this.shiftDipTimer = 0.085;
     }
     this.lastGear = gear;
 
@@ -213,24 +215,26 @@ export class AudioManager {
       this.shiftDipTimer = Math.max(0, this.shiftDipTimer - 0.016);
     }
 
-    const baseFreq = 38 + rpmNorm * 78 + (isNitroActive ? 16 : 0);
-    const dipScale = this.shiftDipTimer > 0 ? 0.78 : 1.0;
+    const baseFreq = 52 + rpmNorm * 82 + (isNitroActive ? 18 : 0);
+    const dip = this.shiftDipTimer > 0 ? 0.8 : 1.0;
 
-    this.engineOscA.frequency.setTargetAtTime(baseFreq * dipScale, now, 0.045);
-    this.engineOscB.frequency.setTargetAtTime(baseFreq * 1.99 * dipScale, now, 0.045);
-    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.045);
+    this.engineFundOsc.frequency.setTargetAtTime(baseFreq * dip, now, 0.05);
+    this.engineHarmOsc.frequency.setTargetAtTime(baseFreq * 2 * dip, now, 0.05);
+    this.engineThirdOsc.frequency.setTargetAtTime(baseFreq * 3 * dip, now, 0.05);
 
-    const filterCutoff = 190 + rpmNorm * 580 + (isNitroActive ? 240 : 0);
-    this.engineFilter.frequency.setTargetAtTime(filterCutoff, now, 0.05);
+    this.engineFilter.frequency.setTargetAtTime(220 + rpmNorm * 320 + (isNitroActive ? 140 : 0), now, 0.06);
+    this.rumbleFilter.frequency.setTargetAtTime(160 + rpmNorm * 180, now, 0.06);
 
-    const engineVol = (0.13 + rpmNorm * 0.13) * (this.shiftDipTimer > 0 ? 0.72 : 1);
-    this.engineGain.gain.setTargetAtTime(engineVol, now, 0.05);
+    const idleOrDriveVol = speedKmh < 2 ? 0.07 : 0.14 + rpmNorm * 0.11;
+    const vol = idleOrDriveVol * (this.shiftDipTimer > 0 ? 0.72 : 1.0);
+    this.engineGain.gain.setTargetAtTime(vol, now, 0.06);
+    this.rumbleGain.gain.setTargetAtTime(0.08 + rpmNorm * 0.09, now, 0.06);
 
-    this.nitroGain.gain.setTargetAtTime(isNitroActive ? 0.2 : 0, now, 0.04);
-    this.brakeGain.gain.setTargetAtTime(isBraking && speedKmh > 55 ? 0.11 : 0, now, 0.04);
+    this.nitroGain.gain.setTargetAtTime(isNitroActive ? 0.15 : 0, now, 0.05);
+    this.brakeGain.gain.setTargetAtTime(isBraking && speedKmh > 55 ? 0.09 : 0, now, 0.05);
   }
 
-  playTone(freqStart, freqEnd, duration, type = 'sine', volume = 0.25) {
+  playTone(freqStart, freqEnd, duration, type = 'sine', volume = 0.24) {
     if (!this.enabled || !this.isInitialized || !this.ctx) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -246,6 +250,14 @@ export class AudioManager {
     gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + duration);
+  }
+
+  playCountdownBeep(isGo = false) {
+    if (isGo) {
+      this.playTone(880, 1046.5, 0.28, 'triangle', 0.3);
+    } else {
+      this.playTone(440, 440, 0.14, 'sine', 0.24);
+    }
   }
 
   playClick() {
@@ -266,23 +278,23 @@ export class AudioManager {
 
   playCrash() {
     if (!this.enabled || !this.isInitialized || !this.ctx || !this.noiseBuffer) return;
-    this.playTone(115, 28, 0.4, 'triangle', 0.45);
+    this.playTone(110, 30, 0.36, 'sine', 0.4);
 
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 540;
+    filter.frequency.value = 480;
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.5, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.masterGain);
     src.start(now);
-    src.stop(now + 0.42);
+    src.stop(now + 0.38);
   }
 
   playVictory() {

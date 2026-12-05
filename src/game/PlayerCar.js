@@ -61,10 +61,10 @@ export class PlayerCar {
     this.brakeRate = 95 + carSpec.stats.braking * 0.72 + brakesLvl * 12;
   }
 
-  reset() {
+  reset(initialSpeedKmh = 45) {
     this.group.position.set(1.8, 0, 0);
     this.group.rotation.y = 0;
-    this.speedKmh = 45;
+    this.speedKmh = initialSpeedKmh;
     this.nitro = 100;
     this.isNitroActive = false;
     this.isBraking = false;
