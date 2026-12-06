@@ -43,6 +43,7 @@ export class GameEngine {
     this.environmentId = callbacks.initialEnvironmentId || 'city';
     this.timeOfDay = callbacks.initialTimeOfDay || 'day';
     this.graphicsQuality = callbacks.graphicsQuality || 'high';
+    this.lowFpsStreak = 0;
 
     this.distanceMeters = 0;
     this.elapsedSeconds = 0;
@@ -75,7 +76,7 @@ export class GameEngine {
     this.camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 320);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: this.graphicsQuality !== 'low',
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
@@ -213,15 +214,23 @@ export class GameEngine {
   setGraphicsQuality(quality) {
     this.graphicsQuality = quality;
     const dpr = window.devicePixelRatio || 1;
+    document.body.classList.toggle('low-gfx', quality === 'low');
+
     if (quality === 'low') {
-      this.renderer.setPixelRatio(Math.min(dpr, 1));
+      this.renderer.setPixelRatio(Math.min(dpr, 0.85));
       this.renderer.shadowMap.enabled = false;
+      this.camera.far = 175;
+      this.camera.updateProjectionMatrix();
     } else if (quality === 'medium') {
-      this.renderer.setPixelRatio(Math.min(dpr, 1.5));
+      this.renderer.setPixelRatio(Math.min(dpr, 1.25));
       this.renderer.shadowMap.enabled = true;
+      this.camera.far = 250;
+      this.camera.updateProjectionMatrix();
     } else {
-      this.renderer.setPixelRatio(Math.min(dpr, 2));
+      this.renderer.setPixelRatio(Math.min(dpr, 1.75));
       this.renderer.shadowMap.enabled = true;
+      this.camera.far = 320;
+      this.camera.updateProjectionMatrix();
     }
     this.applySceneAtmosphere(quality);
     this.handleResize();
@@ -251,11 +260,11 @@ export class GameEngine {
     this.sunLight.intensity = atmo.sunInt;
 
     if (quality === 'low') {
-      this.scene.fog.near = 35;
-      this.scene.fog.far = 165;
+      this.scene.fog.near = 28;
+      this.scene.fog.far = 125;
     } else if (quality === 'medium') {
-      this.scene.fog.near = 42;
-      this.scene.fog.far = 195;
+      this.scene.fog.near = 38;
+      this.scene.fog.far = 175;
     } else {
       this.scene.fog.near = 45;
       this.scene.fog.far = 220;
@@ -655,6 +664,7 @@ export class GameEngine {
         this.sunLight.target.position.copy(this.playerCar.position);
         this.cameraController.update(this.playerCar.position, 0, 0, dt);
       } else {
+        this.inputController.step(dt);
         const input = this.inputController.getInput();
         carState = this.playerCar.update(input, dt);
         this.distanceMeters += carState.distanceDelta;
@@ -806,10 +816,25 @@ export class GameEngine {
 
     this.frameCount += 1;
     this.fpsTimer += dt;
-    if (this.fpsTimer >= 0.08) {
+    if (this.fpsTimer >= 0.12) {
       const fps = Math.round(this.frameCount / this.fpsTimer);
       this.frameCount = 0;
       this.fpsTimer = 0;
+
+      // Auto-adapt graphics quality downward on low-spec phones if FPS stays below 24
+      if (!this.isPaused && !this.isGameOver && this.mode === 'playing') {
+        if (fps < 24) {
+          this.lowFpsStreak += 1;
+          if (this.lowFpsStreak >= 8 && this.graphicsQuality !== 'low') {
+            const nextQ = this.graphicsQuality === 'high' ? 'medium' : 'low';
+            this.setGraphicsQuality(nextQ);
+            this.lowFpsStreak = 0;
+          }
+        } else {
+          this.lowFpsStreak = 0;
+        }
+      }
+
       this.emitTelemetry(fps, carState);
     }
 

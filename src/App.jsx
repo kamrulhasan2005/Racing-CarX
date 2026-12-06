@@ -32,10 +32,19 @@ export default function App() {
   const [saveData, setSaveData] = useState(() => loadSaveData());
   const [screen, setScreen] = useState('menu'); // 'menu' | 'garage' | 'playing'
   const [garageInitialTab, setGarageInitialTab] = useState('overview');
-  const [activeModal, setActiveModal] = useState(null); // 'daily' | 'stats' | 'settings' | 'missions' | null
+  const [activeModal, setActiveModal] = useState(null); // 'daily' | 'stats' | 'settings' | 'missions' | 'install' | null
   const [lastXpEarned, setLastXpEarned] = useState(0);
   const [dismissPortraitTip, setDismissPortraitTip] = useState(false);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
+  const [installPromptEvent, setInstallPromptEvent] = useState(null);
+  const [isInstalledApp, setIsInstalledApp] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      window.matchMedia?.('(display-mode: fullscreen)')?.matches ||
+      Boolean(window.navigator?.standalone)
+    );
+  });
 
   const [stats, setStats] = useState({
     fps: 60,
@@ -110,6 +119,35 @@ export default function App() {
       window.removeEventListener('orientationchange', checkOrientation);
     };
   }, []);
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    const onInstalled = () => {
+      setInstallPromptEvent(null);
+      setIsInstalledApp(true);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = useCallback(async () => {
+    if (installPromptEvent) {
+      installPromptEvent.prompt();
+      const choice = await installPromptEvent.userChoice.catch(() => null);
+      if (choice?.outcome === 'accepted') {
+        setInstallPromptEvent(null);
+      }
+    } else {
+      setActiveModal('install');
+    }
+  }, [installPromptEvent]);
 
   const activateMobileLandscapeAndTilt = useCallback(async () => {
     if (isMobileOrTouchDevice()) {
@@ -392,6 +430,8 @@ export default function App() {
       {screen === 'menu' && (
         <MainMenu
           saveData={saveData}
+          isInstalledApp={isInstalledApp}
+          onInstallApp={handleInstallApp}
           onPlay={() => handleStartPlay()}
           onOpenGarage={() => handleOpenGarage('overview')}
           onOpenUpgrades={() => handleOpenGarage('upgrade')}
@@ -546,6 +586,55 @@ export default function App() {
           onResetSave={handleResetSave}
           onClose={() => setActiveModal(null)}
         />
+      )}
+
+      {activeModal === 'install' && (
+        <div className="pause-backdrop">
+          <div className="menu-modal">
+            <div className="modal-header-row">
+              <h2>Install Racing-CarX</h2>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setActiveModal(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <p className="modal-subtitle">
+              Add <strong>Racing-CarX</strong> to your phone or desktop as a full-screen app:
+            </p>
+            <div className="settings-list">
+              <div className="setting-row">
+                <div>
+                  <div className="setting-title">Android (Chrome / Edge)</div>
+                  <div className="setting-desc">Tap menu (⋮) → Install app / Add to Home screen</div>
+                </div>
+              </div>
+              <div className="setting-row">
+                <div>
+                  <div className="setting-title">iPhone / iPad (Safari)</div>
+                  <div className="setting-desc">Tap Share (⎙) → Add to Home Screen</div>
+                </div>
+              </div>
+              <div className="setting-row">
+                <div>
+                  <div className="setting-title">PC (Chrome / Edge)</div>
+                  <div className="setting-desc">Click the Install icon (⊕) in the address bar</div>
+                </div>
+              </div>
+            </div>
+            <div className="modal-footer-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setActiveModal(null)}
+              >
+                Got It
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );

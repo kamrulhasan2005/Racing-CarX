@@ -12,17 +12,17 @@ export const ROAD_CONFIG = {
 
 function createAsphaltTexture(environmentId) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 1024;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
   ctx.fillStyle = environmentId === 'bridge' ? '#2e3440' : '#272c35';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  for (let i = 0; i < 16000; i += 1) {
+  for (let i = 0; i < 2400; i += 1) {
     const x = Math.random() * canvas.width;
     const y = Math.random() * canvas.height;
-    const shade = 30 + Math.floor(Math.random() * 30);
+    const shade = 30 + Math.floor(Math.random() * 28);
     ctx.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 6})`;
     ctx.fillRect(x, y, 2, 2);
   }
@@ -30,35 +30,34 @@ function createAsphaltTexture(environmentId) {
   const lanePx = canvas.width / ROAD_CONFIG.laneCount;
   for (let lane = 0; lane < ROAD_CONFIG.laneCount; lane += 1) {
     const cx = lanePx * (lane + 0.5);
-    const grad = ctx.createLinearGradient(cx - 55, 0, cx + 55, 0);
+    const grad = ctx.createLinearGradient(cx - 28, 0, cx + 28, 0);
     grad.addColorStop(0, 'rgba(12, 15, 22, 0)');
     grad.addColorStop(0.5, 'rgba(12, 15, 22, 0.25)');
     grad.addColorStop(1, 'rgba(12, 15, 22, 0)');
     ctx.fillStyle = grad;
-    ctx.fillRect(cx - 55, 0, 110, canvas.height);
+    ctx.fillRect(cx - 28, 0, 56, canvas.height);
   }
 
   ctx.fillStyle = '#facc15';
-  ctx.fillRect(14, 0, 10, canvas.height);
+  ctx.fillRect(7, 0, 5, canvas.height);
   ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(canvas.width - 24, 0, 10, canvas.height);
+  ctx.fillRect(canvas.width - 12, 0, 5, canvas.height);
 
   ctx.fillStyle = 'rgba(248, 250, 252, 0.9)';
   const dashCount = 4;
   const dashStep = canvas.height / dashCount;
   const dashLength = dashStep * 0.48;
   for (let lane = 1; lane < ROAD_CONFIG.laneCount; lane += 1) {
-    const lineX = lane * lanePx - 5;
+    const lineX = lane * lanePx - 2.5;
     for (let d = 0; d < dashCount; d += 1) {
-      ctx.fillRect(lineX, d * dashStep + 18, 10, dashLength);
+      ctx.fillRect(lineX, d * dashStep + 9, 5, dashLength);
     }
   }
 
-  // City crosswalk stripes near segment edge
   if (environmentId === 'city') {
     ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
-    for (let x = 44; x < canvas.width - 60; x += 56) {
-      ctx.fillRect(x, 60, 28, 72);
+    for (let x = 22; x < canvas.width - 30; x += 28) {
+      ctx.fillRect(x, 30, 14, 36);
     }
   }
 

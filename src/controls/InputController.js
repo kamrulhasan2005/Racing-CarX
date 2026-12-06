@@ -24,9 +24,9 @@ export class InputController {
       nitro: false,
     };
 
-    this.wheelSteerAxis = 0; // -1..+1 from virtual steering wheel
-    this.tiltSteerAxis = 0; // -1..+1 from phone tilt sensor
-    this.steeringMode = 'tilt'; // 'tilt' | 'buttons' | 'wheel'
+    this.wheelSteerAxis = 0;
+    this.tiltSteerAxis = 0;
+    this.steeringMode = 'tilt';
 
     this.tiltController = new TiltController((axis) => {
       this.tiltSteerAxis = axis;
@@ -35,10 +35,12 @@ export class InputController {
     this.handleKeyDown = this.handleKeyDown.bind(this);
     this.handleKeyUp = this.handleKeyUp.bind(this);
     this.handleBlur = this.handleBlur.bind(this);
+    this.handleVisibilityChange = this.handleVisibilityChange.bind(this);
 
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
   }
 
   setSteeringMode(mode, activeInRace = false) {
@@ -60,6 +62,17 @@ export class InputController {
 
   calibrateTilt() {
     this.tiltController.calibrateCenter();
+  }
+
+  resetTouchControls() {
+    for (const key of Object.keys(this.touchState)) {
+      this.touchState[key] = false;
+    }
+    this.wheelSteerAxis = 0;
+  }
+
+  step(dt) {
+    this.tiltController.step(dt);
   }
 
   mapKeyToControl(code, key) {
@@ -103,16 +116,25 @@ export class InputController {
   }
 
   handleBlur() {
+    // Only clear keyboard state on blur; keep touchState alive across fullscreen/orientation transitions
     for (const key of Object.keys(this.keyState)) {
       this.keyState[key] = false;
-      this.touchState[key] = false;
     }
-    this.wheelSteerAxis = 0;
+  }
+
+  handleVisibilityChange() {
+    if (document.hidden) {
+      for (const key of Object.keys(this.keyState)) {
+        this.keyState[key] = false;
+        this.touchState[key] = false;
+      }
+      this.wheelSteerAxis = 0;
+    }
   }
 
   setTouchState(control, active) {
     if (control in this.touchState) {
-      this.touchState[control] = active;
+      this.touchState[control] = Boolean(active);
     }
   }
 
@@ -153,5 +175,6 @@ export class InputController {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
   }
 }

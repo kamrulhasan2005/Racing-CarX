@@ -1,10 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
- * Multi-touch & pointer driving controls supporting 3 Steering Modes:
- * - 'tilt' (Default): Brake on left, Nitro + Gas on right
- * - 'buttons': < > Arrows on left, Boost in center, Brake + Gas on right
- * - 'wheel': Steering Wheel on left, Boost in center, Brake + Gas on right
+ * Multi-touch & pointer driving controls with per-button pointer tracking
+ * so GAS, Brake, Nitro, and Steering never drop input on mobile.
  */
 export function TouchControls({
   steeringMode = 'tilt',
@@ -15,24 +13,67 @@ export function TouchControls({
   nitroLevel,
 }) {
   const [wheelAngleDeg, setWheelAngleDeg] = useState(0);
+  const [gasPressed, setGasPressed] = useState(false);
   const wheelRef = useRef(null);
   const wheelPointerIdRef = useRef(null);
+  const activePointersRef = useRef({
+    left: new Set(),
+    right: new Set(),
+    accelerate: new Set(),
+    brake: new Set(),
+    nitro: new Set(),
+  });
+
+  // Clear all active controls if TouchControls unmounts
+  useEffect(() => {
+    const pointers = activePointersRef.current;
+    return () => {
+      for (const name of Object.keys(pointers)) {
+        pointers[name].clear();
+        onControlChange(name, false);
+      }
+      onWheelSteer?.(0);
+    };
+  }, [onControlChange, onWheelSteer]);
 
   const bindControl = useCallback(
-    (controlName) => ({
-      onPointerDown: (e) => {
-        e.preventDefault();
-        e.currentTarget.setPointerCapture?.(e.pointerId);
+    (controlName) => {
+      const addPointer = (id) => {
+        const set = activePointersRef.current[controlName];
+        set.add(id);
         onControlChange(controlName, true);
-      },
-      onPointerUp: (e) => {
-        e.preventDefault();
-        onControlChange(controlName, false);
-      },
-      onPointerCancel: () => onControlChange(controlName, false),
-      onLostPointerCapture: () => onControlChange(controlName, false),
-      onContextMenu: (e) => e.preventDefault(),
-    }),
+        if (controlName === 'accelerate') setGasPressed(true);
+      };
+
+      const removePointer = (id) => {
+        const set = activePointersRef.current[controlName];
+        set.delete(id);
+        if (set.size === 0) {
+          onControlChange(controlName, false);
+          if (controlName === 'accelerate') setGasPressed(false);
+        }
+      };
+
+      return {
+        onPointerDown: (e) => {
+          e.preventDefault();
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore capture errors on unsupported browsers
+          }
+          addPointer(e.pointerId);
+        },
+        onPointerUp: (e) => {
+          e.preventDefault();
+          removePointer(e.pointerId);
+        },
+        onPointerCancel: (e) => {
+          removePointer(e.pointerId);
+        },
+        onContextMenu: (e) => e.preventDefault(),
+      };
+    },
     [onControlChange]
   );
 
@@ -82,7 +123,7 @@ export function TouchControls({
   const gasPedal = (
     <button
       type="button"
-      className="pedal-btn gas-pedal"
+      className={`pedal-btn gas-pedal ${gasPressed ? 'pressed' : ''}`}
       aria-label="Accelerate"
       {...bindControl('accelerate')}
     >
@@ -117,7 +158,6 @@ export function TouchControls({
 
   return (
     <div className="touch-controls-layer">
-      {/* Bottom Left: < > Arrows OR Steering Wheel */}
       <div className="controls-cluster-left">
         {steeringMode === 'buttons' && (
           <div className="steer-btn-group">
@@ -152,7 +192,11 @@ export function TouchControls({
             onPointerDown={(e) => {
               e.preventDefault();
               wheelPointerIdRef.current = e.pointerId;
-              e.currentTarget.setPointerCapture?.(e.pointerId);
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignore
+              }
               updateWheelFromPointer(e.clientX, e.clientY);
             }}
             onPointerMove={(e) => {
@@ -163,7 +207,6 @@ export function TouchControls({
               if (wheelPointerIdRef.current === e.pointerId) releaseWheel();
             }}
             onPointerCancel={releaseWheel}
-            onLostPointerCapture={releaseWheel}
             onContextMenu={(e) => e.preventDefault()}
           >
             <svg
@@ -197,10 +240,8 @@ export function TouchControls({
         )}
       </div>
 
-      {/* Bottom Middle: Nitro Boost */}
       <div className="controls-cluster-center">{nitroButton}</div>
 
-      {/* Bottom Right: Brake + Gas Pedals */}
       <div className="controls-cluster-right">
         {brakePedal}
         {gasPedal}

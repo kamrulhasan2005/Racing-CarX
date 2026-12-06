@@ -14,6 +14,8 @@ import { MISSIONS } from '../missions/missionsData';
  */
 export function MainMenu({
   saveData,
+  isInstalledApp,
+  onInstallApp,
   onPlay,
   onOpenGarage,
   onOpenUpgrades,
@@ -39,7 +41,7 @@ export function MainMenu({
       {/* Top Status Bar */}
       <header className="menu-top-bar">
         <div className="menu-brand-block">
-          <span className="brand-logo-mark" />
+          <img src="/icon-192.png" alt="Racing-CarX Logo" className="menu-app-logo" />
           <div>
             <h1 className="menu-game-title">RACING-CARX</h1>
             <p className="menu-game-sub">3D ULTIMATE TRAFFIC RACER</p>
@@ -47,6 +49,11 @@ export function MainMenu({
         </div>
 
         <div className="menu-player-chips">
+          {!isInstalledApp && (
+            <button type="button" className="install-app-btn" onClick={onInstallApp}>
+              📲 Install App
+            </button>
+          )}
           <div className="menu-chip level-chip">
             <span className="chip-tag">LVL {levelInfo.level}</span>
             <div className="xp-mini-track">
@@ -193,6 +200,9 @@ export function MainMenu({
         </nav>
 
         <section className="menu-car-card">
+          <div className="menu-banner-wrap">
+            <img src="/logo-banner.jpg" alt="Racing-CarX" className="menu-hero-banner" />
+          </div>
           <div className="car-card-kicker">SELECTED VEHICLE · {selectedCar.category}</div>
           <h2 className="car-card-name">{selectedCar.name}</h2>
 

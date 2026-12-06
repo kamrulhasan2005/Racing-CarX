@@ -1,0 +1,25 @@
+{
+  "name": "Racing-CarX — 3D Ultimate Traffic Racer",
+  "short_name": "Racing-CarX",
+  "description": "3D third-person highway traffic racing game with 10 vehicles, 5 environments, 6 game modes, and tilt steering.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#070b14",
+  "theme_color": "#070b14",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

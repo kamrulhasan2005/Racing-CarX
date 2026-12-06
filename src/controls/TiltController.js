@@ -1,15 +1,15 @@
 /**
- * Smooth DeviceOrientation (tilt/gyroscope) steering controller
- * with exponential frame-independent damping and progressive response curve.
+ * Smooth 60Hz-interpolated DeviceOrientation (tilt/gyroscope) steering controller
+ * with gimbal-flip protection, spike filtering, and smoothstep response curve.
  */
 export class TiltController {
   constructor(onTiltChange) {
     this.onTiltChange = onTiltChange;
     this.enabled = false;
+    this.targetAxis = 0;
     this.smoothedAxis = 0;
     this.zeroOffset = 0;
     this.lastRawDeg = 0;
-    this.lastTimestamp = 0;
     this.hasReading = false;
     this.permissionState = 'unknown';
 
@@ -43,8 +43,9 @@ export class TiltController {
   start() {
     if (this.enabled) return;
     this.enabled = true;
+    this.targetAxis = 0;
     this.smoothedAxis = 0;
-    this.lastTimestamp = performance.now();
+    this.hasReading = false;
     window.addEventListener('deviceorientation', this.handleOrientation, true);
     window.addEventListener('orientationchange', this.handleScreenRotate);
   }
@@ -52,7 +53,9 @@ export class TiltController {
   stop() {
     if (!this.enabled) return;
     this.enabled = false;
+    this.targetAxis = 0;
     this.smoothedAxis = 0;
+    this.hasReading = false;
     window.removeEventListener('deviceorientation', this.handleOrientation, true);
     window.removeEventListener('orientationchange', this.handleScreenRotate);
     if (this.onTiltChange) {
@@ -61,14 +64,16 @@ export class TiltController {
   }
 
   handleScreenRotate() {
-    // Reset smoothing smoothly when screen switches portrait <-> landscape
     this.zeroOffset = 0;
+    this.targetAxis = 0;
     this.smoothedAxis = 0;
+    this.hasReading = false;
   }
 
   calibrateCenter() {
     if (this.hasReading) {
       this.zeroOffset = this.lastRawDeg;
+      this.targetAxis = 0;
       this.smoothedAxis = 0;
       if (this.onTiltChange) this.onTiltChange(0);
     }
@@ -92,42 +97,55 @@ export class TiltController {
     const angle = this.getScreenAngle();
     let rawDeg = 0;
 
+    // Fold beta into [-90, 90] to prevent +/-180 gimbal jumps when held upright
+    let safeBeta = beta ?? 0;
+    if (safeBeta > 90) safeBeta = 180 - safeBeta;
+    else if (safeBeta < -90) safeBeta = -180 - safeBeta;
+
     if (angle === 90) {
-      rawDeg = beta ?? 0;
+      rawDeg = safeBeta;
     } else if (angle === -90 || angle === 270) {
-      rawDeg = -(beta ?? 0);
+      rawDeg = -safeBeta;
     } else if (angle === 180) {
       rawDeg = -(gamma ?? 0);
     } else {
       rawDeg = gamma ?? 0;
     }
 
+    // Reject single-frame sensor glitches (> 32 deg jump in one packet)
+    if (this.hasReading && Math.abs(rawDeg - this.lastRawDeg) > 32) {
+      return;
+    }
+
     this.lastRawDeg = rawDeg;
     this.hasReading = true;
 
     const adjusted = rawDeg - this.zeroOffset;
-    const deadzone = 2.8;
-    const maxTiltDeg = 28;
+    const deadzone = 2.2;
+    const maxTiltDeg = 26;
 
-    let targetAxis = 0;
-    if (Math.abs(adjusted) > deadzone) {
-      const sign = Math.sign(adjusted);
-      const linear = Math.min(1, (Math.abs(adjusted) - deadzone) / (maxTiltDeg - deadzone));
-      // Progressive curve: gentle fine control near center, full turn on deeper tilt
-      targetAxis = sign * Math.pow(linear, 1.35);
+    if (Math.abs(adjusted) <= deadzone) {
+      this.targetAxis = 0;
+      return;
     }
 
-    const now = performance.now();
-    const dt = Math.min(Math.max((now - this.lastTimestamp) / 1000, 0.004), 0.05);
-    this.lastTimestamp = now;
+    const sign = Math.sign(adjusted);
+    const t = Math.min(1, (Math.abs(adjusted) - deadzone) / (maxTiltDeg - deadzone));
+    // Smoothstep S-curve for buttery center precision and smooth lock
+    const smoothT = t * t * (3 - 2 * t);
+    this.targetAxis = sign * smoothT;
+  }
 
-    // Frame-rate-independent exponential smoothing
-    const smoothFactor = 1 - Math.exp(-10 * dt);
-    this.smoothedAxis += (targetAxis - this.smoothedAxis) * smoothFactor;
-    if (Math.abs(this.smoothedAxis) < 0.01) {
+  /**
+   * Called every rendered frame (60Hz) for ultra-smooth tilt steering regardless of sensor rate.
+   */
+  step(dt) {
+    if (!this.enabled) return;
+    const alpha = 1 - Math.exp(-9.5 * dt);
+    this.smoothedAxis += (this.targetAxis - this.smoothedAxis) * alpha;
+    if (Math.abs(this.smoothedAxis) < 0.008 && this.targetAxis === 0) {
       this.smoothedAxis = 0;
     }
-
     if (this.onTiltChange) {
       this.onTiltChange(this.smoothedAxis);
     }

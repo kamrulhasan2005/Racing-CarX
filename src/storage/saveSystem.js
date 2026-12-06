@@ -10,6 +10,23 @@ const LEGACY_COINS_KEY = 'racing_carx_total_coins';
 
 export const DAILY_REWARD_AMOUNTS = [150, 250, 400, 600, 850, 1100, 1500];
 
+function detectDefaultGraphicsQuality() {
+  try {
+    const mem = navigator.deviceMemory; // GB (Chrome/Android)
+    const cores = navigator.hardwareConcurrency;
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    if ((typeof mem === 'number' && mem <= 3) || (typeof cores === 'number' && cores <= 4)) {
+      return 'low';
+    }
+    if (isMobile) {
+      return 'medium';
+    }
+  } catch {
+    // Fallback
+  }
+  return 'high';
+}
+
 export function createDefaultSave() {
   let legacyCoins = 0;
   let legacyBest = 0;
@@ -41,7 +58,7 @@ export function createDefaultSave() {
     lastDailyRewardDate: null,
     dailyStreak: 0,
     settings: {
-      graphics: 'high',
+      graphics: detectDefaultGraphicsQuality(),
       soundEnabled: true,
       showTouchControls: true,
       steeringMode: 'tilt',
