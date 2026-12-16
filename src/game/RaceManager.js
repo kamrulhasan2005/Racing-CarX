@@ -327,13 +327,13 @@ export class RaceManager {
         let desiredLat =
           Math.abs(aheadNear.curvature) > 0.007
             ? Math.sign(aheadNear.curvature) * maxLat * 0.45
-            : ((rival.id % 3) - 1) * 1.4;
+            : ((rival.id % 4) - 1.5) * 3.0;
 
-        // Steer cleanly left into Upper Express Fork OR stay right on Lower Tunnel route
+        // Steer cleanly right into Upper Express Overbridge OR stay left on Lower Highway
         if (segId === 'main' && branch) {
-          const distToSplit = branch.splitS - rival.trackS;
+          const distToSplit = this.track.signedDeltaS(rival.trackS, branch.splitS, 'main');
           if (distToSplit > -18 && distToSplit < 55) {
-            desiredLat = rival.preferUpperBranch ? -maxLat * 0.65 : maxLat * 0.55;
+            desiredLat = rival.preferUpperBranch ? maxLat * 0.62 : -maxLat * 0.52;
           }
         }
 

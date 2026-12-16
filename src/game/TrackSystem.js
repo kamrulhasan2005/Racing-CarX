@@ -17,43 +17,44 @@ const TRACK_BLUEPRINTS = {
     laps: 2,
     gapFracs: [0.16],
     points: [
-      { x: 0, y: 0, z: 165, hw: 7.6 },
-      { x: 0, y: 0, z: 95, hw: 7.6 },
-      { x: 0, y: 0, z: 0, hw: 7.6 },
-      { x: 0, y: 1.5, z: -135, hw: 7.6 },
+      { x: 0, y: 0, z: 165, hw: 9.0 },
+      { x: 0, y: 0, z: 95, hw: 9.0 },
+      { x: 0, y: 0, z: 0, hw: 9.0 },
+      { x: 0, y: 1.5, z: -135, hw: 8.8 },
       // Elevated coastal suspension bridge (with jump gap)
-      { x: 38, y: 11.5, z: -265, hw: 6.2, zone: 'bridge' },
-      { x: 140, y: 13.0, z: -375, hw: 6.2, zone: 'bridge' },
+      { x: 38, y: 11.5, z: -265, hw: 8.0, zone: 'bridge' },
+      { x: 140, y: 13.0, z: -375, hw: 8.0, zone: 'bridge' },
       // Elevated Turn 1 & Turn 2 high above cliff/city
-      { x: 265, y: 16.0, z: -410, hw: 6.8 },
-      { x: 350, y: 16.5, z: -305, hw: 6.6 },
-      { x: 295, y: 13.5, z: -195, hw: 6.8 },
+      { x: 270, y: 16.0, z: -410, hw: 8.4 },
+      { x: 360, y: 16.5, z: -305, hw: 8.4 },
+      { x: 310, y: 13.5, z: -195, hw: 8.4 },
       // Descend into Lower Underpass & Tunnel passing UNDERNEATH the Overpass at (155, -10)
-      { x: 195, y: 3.5, z: -135, hw: 7.0 },
-      { x: 155, y: -0.5, z: -65, hw: 6.8, zone: 'tunnel' },
-      { x: 155, y: -1.0, z: -10, hw: 6.8, zone: 'underpass' },
-      { x: 165, y: -0.5, z: 85, hw: 7.0, zone: 'tunnel' },
-      { x: 190, y: 1.0, z: 195, hw: 7.2 },
-      // Climb wide onto the Upper-Level Overpass Highway crossing ABOVE (155, -10) at y = 13.5m!
-      { x: 290, y: 4.5, z: 245, hw: 7.0 },
-      { x: 365, y: 10.5, z: 150, hw: 6.8 },
-      { x: 325, y: 14.0, z: 25, hw: 6.8, zone: 'overpass' },
-      { x: 235, y: 14.0, z: -10, hw: 6.6, zone: 'bridge' },
-      { x: 155, y: 14.0, z: -10, hw: 6.6, zone: 'bridge' },
-      { x: 75, y: 12.5, z: -10, hw: 6.6, zone: 'overpass' },
-      // Descent loop back to main straight
-      { x: -48, y: 5.5, z: 38, hw: 6.8 },
-      { x: -65, y: 1.5, z: 135, hw: 7.2 },
+      { x: 205, y: 2.5, z: -135, hw: 8.4 },
+      { x: 155, y: -1.5, z: -70, hw: 8.4, zone: 'tunnel' },
+      { x: 155, y: -2.0, z: -10, hw: 8.4, zone: 'underpass' },
+      { x: 165, y: -1.5, z: 85, hw: 8.4, zone: 'tunnel' },
+      { x: 185, y: 0.0, z: 195, hw: 9.0 },
+      // Wide lower southern bay road (Fork plaza -> goes UNDER Express Overbridge at y=15m!)
+      { x: 290, y: 1.5, z: 255, hw: 8.8 },
+      { x: 385, y: 9.5, z: 155, hw: 8.6 },
+      { x: 345, y: 14.5, z: 25, hw: 8.4, zone: 'overpass' },
+      { x: 245, y: 14.5, z: -10, hw: 8.2, zone: 'bridge' },
+      { x: 155, y: 14.5, z: -10, hw: 8.2, zone: 'bridge' },
+      { x: 55, y: 14.5, z: -5, hw: 8.2, zone: 'overpass' },
+      // Keep full >=13.5m height past x=0, then descend west of highway!
+      { x: -35, y: 13.8, z: 22, hw: 8.2, zone: 'overpass' },
+      { x: -108, y: 6.5, z: 92, hw: 8.6 },
+      { x: -82, y: 0.5, z: 185, hw: 9.0 },
     ],
     branch: {
       id: 'upper_branch',
       label: 'Skyline Upper Flyover',
-      splitFrac: 0.44,
-      mergeFrac: 0.65,
+      splitFrac: 0.57,
+      mergeFrac: 0.75,
       midPoints: [
-        { x: 118, y: 12.0, z: -45, hw: 5.8, zone: 'overpass' },
-        { x: 115, y: 13.5, z: 45, hw: 5.8, zone: 'overpass' },
-        { x: 135, y: 11.5, z: 135, hw: 5.8, zone: 'bridge' },
+        { x: 265, y: 14.5, z: 285, hw: 7.6, zone: 'overpass' },
+        { x: 395, y: 15.0, z: 255, hw: 7.6, zone: 'bridge' },
+        { x: 425, y: 14.8, z: 135, hw: 7.6, zone: 'overpass' },
       ],
     },
   },
@@ -63,39 +64,40 @@ const TRACK_BLUEPRINTS = {
     laps: 2,
     gapFracs: [0.18],
     points: [
-      { x: 0, y: 0, z: 165, hw: 7.8 },
-      { x: 0, y: 0, z: 95, hw: 7.8 },
-      { x: 0, y: 0, z: 0, hw: 7.8 },
-      { x: 0, y: 1.0, z: -140, hw: 7.8 },
+      { x: 0, y: 0, z: 165, hw: 9.2 },
+      { x: 0, y: 0, z: 95, hw: 9.2 },
+      { x: 0, y: 0, z: 0, hw: 9.2 },
+      { x: 0, y: 1.0, z: -140, hw: 9.0 },
       // Urban sky-bridge above buildings (with jump gap)
-      { x: 48, y: 12.0, z: -260, hw: 6.4, zone: 'bridge' },
-      { x: 170, y: 13.5, z: -310, hw: 6.4, zone: 'bridge' },
+      { x: 48, y: 12.0, z: -265, hw: 8.2, zone: 'bridge' },
+      { x: 175, y: 14.0, z: -320, hw: 8.2, zone: 'bridge' },
       // Elevated downtown turn & S-bend
-      { x: 280, y: 14.5, z: -235, hw: 6.8 },
-      { x: 255, y: 10.5, z: -120, hw: 6.8 },
+      { x: 295, y: 14.5, z: -245, hw: 8.4 },
+      { x: 270, y: 8.5, z: -135, hw: 8.4 },
       // Lower city subway/underpass road crossing beneath overpass at (175, 25)
-      { x: 175, y: -2.0, z: -55, hw: 6.8, zone: 'tunnel' },
-      { x: 175, y: -2.5, z: 25, hw: 6.8, zone: 'underpass' },
-      { x: 195, y: -1.5, z: 130, hw: 7.0, zone: 'tunnel' },
-      { x: 245, y: 1.5, z: 235, hw: 7.2 },
-      // Climb onto Upper Downtown Highway crossing at y = 13m above (175, 25)
-      { x: 340, y: 8.5, z: 195, hw: 6.8 },
-      { x: 335, y: 13.0, z: 75, hw: 6.6, zone: 'overpass' },
-      { x: 255, y: 13.0, z: 25, hw: 6.6, zone: 'bridge' },
-      { x: 175, y: 13.0, z: 25, hw: 6.6, zone: 'bridge' },
-      { x: 85, y: 11.0, z: 25, hw: 6.6, zone: 'overpass' },
-      { x: -55, y: 4.5, z: 65, hw: 7.0 },
-      { x: -65, y: 1.0, z: 155, hw: 7.4 },
+      { x: 175, y: -2.5, z: -65, hw: 8.4, zone: 'tunnel' },
+      { x: 175, y: -3.0, z: 25, hw: 8.4, zone: 'underpass' },
+      { x: 195, y: -2.0, z: 135, hw: 8.6, zone: 'tunnel' },
+      { x: 255, y: 0.5, z: 245, hw: 9.0 },
+      // Climb onto Upper Downtown Highway crossing at y = 14.5m above (175, 25)
+      { x: 370, y: 8.5, z: 200, hw: 8.6 },
+      { x: 355, y: 14.0, z: 80, hw: 8.4, zone: 'overpass' },
+      { x: 265, y: 14.5, z: 25, hw: 8.2, zone: 'bridge' },
+      { x: 175, y: 14.5, z: 25, hw: 8.2, zone: 'bridge' },
+      { x: 65, y: 14.5, z: 25, hw: 8.2, zone: 'overpass' },
+      { x: -35, y: 13.5, z: 45, hw: 8.4, zone: 'overpass' },
+      { x: -112, y: 6.5, z: 110, hw: 8.8 },
+      { x: -85, y: 0.5, z: 195, hw: 9.2 },
     ],
     branch: {
       id: 'upper_branch',
       label: 'Midtown Express Viaduct',
-      splitFrac: 0.42,
-      mergeFrac: 0.63,
+      splitFrac: 0.56,
+      mergeFrac: 0.74,
       midPoints: [
-        { x: 130, y: 11.5, z: -25, hw: 5.8, zone: 'overpass' },
-        { x: 130, y: 12.5, z: 65, hw: 5.8, zone: 'overpass' },
-        { x: 165, y: 10.0, z: 155, hw: 5.8, zone: 'bridge' },
+        { x: 255, y: 14.0, z: 260, hw: 7.6, zone: 'overpass' },
+        { x: 385, y: 14.8, z: 240, hw: 7.6, zone: 'bridge' },
+        { x: 410, y: 14.5, z: 120, hw: 7.6, zone: 'overpass' },
       ],
     },
   },
@@ -105,39 +107,40 @@ const TRACK_BLUEPRINTS = {
     laps: 2,
     gapFracs: [0.19],
     points: [
-      { x: 0, y: 0, z: 165, hw: 7.2 },
-      { x: 0, y: 0, z: 95, hw: 7.2 },
-      { x: 0, y: 0, z: 0, hw: 7.2 },
-      { x: 0, y: 4.5, z: -135, hw: 7.0 },
+      { x: 0, y: 0, z: 165, hw: 8.8 },
+      { x: 0, y: 0, z: 95, hw: 8.8 },
+      { x: 0, y: 0, z: 0, hw: 8.8 },
+      { x: 0, y: 4.5, z: -135, hw: 8.6 },
       // Canyon bridge ascent (with gap)
-      { x: 35, y: 15.0, z: -265, hw: 6.0, zone: 'bridge' },
-      { x: 145, y: 21.0, z: -365, hw: 6.0, zone: 'bridge' },
+      { x: 35, y: 15.0, z: -265, hw: 7.8, zone: 'bridge' },
+      { x: 145, y: 21.0, z: -365, hw: 7.8, zone: 'bridge' },
       // Summit switchback hairpins
-      { x: 270, y: 25.0, z: -380, hw: 6.4 },
-      { x: 335, y: 23.0, z: -275, hw: 6.4 },
+      { x: 275, y: 25.0, z: -380, hw: 8.2 },
+      { x: 345, y: 23.0, z: -275, hw: 8.2 },
       // Descend into carved lower mountain gorge tunnel underpass at (175, -10)
-      { x: 235, y: 11.0, z: -185, hw: 6.4 },
-      { x: 175, y: 4.0, z: -85, hw: 6.2, zone: 'tunnel' },
-      { x: 175, y: 2.0, z: -10, hw: 6.4, zone: 'underpass' },
-      { x: 195, y: 2.5, z: 110, hw: 6.6 },
-      { x: 275, y: 6.5, z: 210, hw: 6.8 },
-      // Climb high ridge bridge crossing above gorge at y = 17.5m
-      { x: 355, y: 13.5, z: 120, hw: 6.4 },
-      { x: 310, y: 17.5, z: 15, hw: 6.2, zone: 'overpass' },
-      { x: 175, y: 17.5, z: -10, hw: 6.2, zone: 'bridge' },
-      { x: 65, y: 14.0, z: -5, hw: 6.4, zone: 'overpass' },
-      { x: -55, y: 6.0, z: 55, hw: 6.8 },
-      { x: -60, y: 1.5, z: 145, hw: 7.0 },
+      { x: 245, y: 10.5, z: -185, hw: 8.2 },
+      { x: 175, y: 3.0, z: -85, hw: 8.0, zone: 'tunnel' },
+      { x: 175, y: 1.5, z: -10, hw: 8.2, zone: 'underpass' },
+      { x: 195, y: 1.5, z: 110, hw: 8.4 },
+      { x: 280, y: 3.5, z: 215, hw: 8.6 },
+      // Climb high ridge bridge crossing above gorge at y = 18.0m
+      { x: 375, y: 12.0, z: 120, hw: 8.2 },
+      { x: 320, y: 18.0, z: 15, hw: 8.0, zone: 'overpass' },
+      { x: 175, y: 18.0, z: -10, hw: 8.0, zone: 'bridge' },
+      { x: 55, y: 16.5, z: -5, hw: 8.0, zone: 'overpass' },
+      { x: -35, y: 15.0, z: 20, hw: 8.2, zone: 'overpass' },
+      { x: -110, y: 7.0, z: 95, hw: 8.4 },
+      { x: -82, y: 1.0, z: 185, hw: 8.8 },
     ],
     branch: {
       id: 'upper_branch',
       label: 'Cliffside Ridge Platform',
-      splitFrac: 0.45,
-      mergeFrac: 0.66,
+      splitFrac: 0.55,
+      mergeFrac: 0.75,
       midPoints: [
-        { x: 125, y: 14.5, z: -45, hw: 5.6, zone: 'overpass' },
-        { x: 125, y: 15.5, z: 55, hw: 5.6, zone: 'overpass' },
-        { x: 165, y: 12.5, z: 155, hw: 5.6, zone: 'bridge' },
+        { x: 265, y: 16.5, z: 245, hw: 7.4, zone: 'overpass' },
+        { x: 385, y: 17.8, z: 225, hw: 7.4, zone: 'bridge' },
+        { x: 410, y: 17.8, z: 110, hw: 7.4, zone: 'overpass' },
       ],
     },
   },
@@ -147,39 +150,40 @@ const TRACK_BLUEPRINTS = {
     laps: 2,
     gapFracs: [0.17],
     points: [
-      { x: 0, y: 0, z: 165, hw: 7.4 },
-      { x: 0, y: 0, z: 95, hw: 7.4 },
-      { x: 0, y: 0, z: 0, hw: 7.4 },
-      { x: 0, y: 1.5, z: -135, hw: 7.4 },
+      { x: 0, y: 0, z: 165, hw: 9.0 },
+      { x: 0, y: 0, z: 95, hw: 9.0 },
+      { x: 0, y: 0, z: 0, hw: 9.0 },
+      { x: 0, y: 1.5, z: -135, hw: 8.8 },
       // River valley bridge (with gap)
-      { x: 40, y: 10.5, z: -265, hw: 6.0, zone: 'bridge' },
-      { x: 150, y: 11.5, z: -365, hw: 6.0, zone: 'bridge' },
+      { x: 40, y: 10.5, z: -265, hw: 7.8, zone: 'bridge' },
+      { x: 150, y: 11.5, z: -365, hw: 7.8, zone: 'bridge' },
       // Hilltop barn U-turn
-      { x: 275, y: 13.5, z: -355, hw: 6.8 },
-      { x: 325, y: 10.5, z: -235, hw: 6.8 },
+      { x: 280, y: 13.5, z: -355, hw: 8.4 },
+      { x: 335, y: 9.5, z: -235, hw: 8.4 },
       // Lower valley road & stone underpass at (170, 0)
-      { x: 210, y: 2.5, z: -135, hw: 7.0 },
-      { x: 170, y: 0.0, z: -55, hw: 6.8, zone: 'tunnel' },
-      { x: 170, y: 0.0, z: 0, hw: 6.8, zone: 'underpass' },
-      { x: 185, y: 0.5, z: 110, hw: 7.2 },
-      { x: 270, y: 2.5, z: 215, hw: 7.2 },
-      // Upper viaduct bridge passing over valley underpass at y = 13m
-      { x: 345, y: 8.0, z: 130, hw: 6.6 },
-      { x: 300, y: 13.0, z: 15, hw: 6.4, zone: 'overpass' },
-      { x: 170, y: 13.0, z: 0, hw: 6.4, zone: 'bridge' },
-      { x: 65, y: 10.5, z: 10, hw: 6.6, zone: 'overpass' },
-      { x: -55, y: 3.5, z: 65, hw: 7.0 },
-      { x: -58, y: 1.0, z: 150, hw: 7.2 },
+      { x: 215, y: 1.5, z: -135, hw: 8.4 },
+      { x: 170, y: -1.5, z: -55, hw: 8.2, zone: 'tunnel' },
+      { x: 170, y: -2.0, z: 0, hw: 8.2, zone: 'underpass' },
+      { x: 185, y: -1.0, z: 115, hw: 8.6 },
+      { x: 275, y: 1.0, z: 225, hw: 8.8 },
+      // Upper viaduct bridge passing over valley underpass at y = 14m
+      { x: 365, y: 8.5, z: 135, hw: 8.4 },
+      { x: 315, y: 14.0, z: 15, hw: 8.2, zone: 'overpass' },
+      { x: 170, y: 14.0, z: 0, hw: 8.2, zone: 'bridge' },
+      { x: 55, y: 14.0, z: 10, hw: 8.2, zone: 'overpass' },
+      { x: -35, y: 13.5, z: 32, hw: 8.2, zone: 'overpass' },
+      { x: -108, y: 6.0, z: 98, hw: 8.6 },
+      { x: -82, y: 0.5, z: 185, hw: 9.0 },
     ],
     branch: {
       id: 'upper_branch',
       label: 'Hilltop Stone Viaduct',
-      splitFrac: 0.44,
-      mergeFrac: 0.64,
+      splitFrac: 0.56,
+      mergeFrac: 0.75,
       midPoints: [
-        { x: 125, y: 11.5, z: -30, hw: 5.6, zone: 'overpass' },
-        { x: 125, y: 12.5, z: 55, hw: 5.6, zone: 'overpass' },
-        { x: 165, y: 10.0, z: 150, hw: 5.6, zone: 'bridge' },
+        { x: 260, y: 14.0, z: 250, hw: 7.4, zone: 'overpass' },
+        { x: 385, y: 14.8, z: 240, hw: 7.4, zone: 'bridge' },
+        { x: 410, y: 14.5, z: 115, hw: 7.4, zone: 'overpass' },
       ],
     },
   },
@@ -189,39 +193,40 @@ const TRACK_BLUEPRINTS = {
     laps: 2,
     gapFracs: [0.18],
     points: [
-      { x: 0, y: 0, z: 165, hw: 8.2 },
-      { x: 0, y: 0, z: 95, hw: 8.2 },
-      { x: 0, y: 0, z: 0, hw: 8.2 },
-      { x: 0, y: 0.5, z: -155, hw: 8.2 },
+      { x: 0, y: 0, z: 165, hw: 9.4 },
+      { x: 0, y: 0, z: 95, hw: 9.4 },
+      { x: 0, y: 0, z: 0, hw: 9.4 },
+      { x: 0, y: 0.5, z: -155, hw: 9.2 },
       // High-speed banked sky-deck bridge (with jump gap)
-      { x: 48, y: 11.5, z: -280, hw: 7.0, zone: 'bridge' },
-      { x: 175, y: 13.5, z: -355, hw: 7.0, zone: 'bridge' },
+      { x: 48, y: 11.5, z: -280, hw: 8.4, zone: 'bridge' },
+      { x: 175, y: 13.5, z: -355, hw: 8.4, zone: 'bridge' },
       // Parabolic double-apex arena turns
-      { x: 300, y: 14.5, z: -310, hw: 7.4 },
-      { x: 325, y: 10.5, z: -185, hw: 7.4 },
+      { x: 305, y: 14.5, z: -310, hw: 8.6 },
+      { x: 335, y: 9.5, z: -185, hw: 8.6 },
       // Lower GP pit underpass tunnel below Turn-9 flyover at (175, 10)
-      { x: 205, y: 1.5, z: -105, hw: 7.2 },
-      { x: 175, y: -1.5, z: -40, hw: 7.0, zone: 'tunnel' },
-      { x: 175, y: -1.5, z: 10, hw: 7.0, zone: 'underpass' },
-      { x: 190, y: 0.0, z: 125, hw: 7.4 },
-      { x: 275, y: 2.5, z: 225, hw: 7.6 },
-      // Upper GP Grandstand Overpass crossing at y = 13.5m above (175, 10)
-      { x: 350, y: 8.5, z: 135, hw: 7.0 },
-      { x: 305, y: 13.5, z: 20, hw: 6.8, zone: 'overpass' },
-      { x: 175, y: 13.5, z: 10, hw: 6.8, zone: 'bridge' },
-      { x: 70, y: 11.0, z: 15, hw: 7.0, zone: 'overpass' },
-      { x: -55, y: 3.5, z: 65, hw: 7.4 },
-      { x: -58, y: 0.5, z: 155, hw: 7.8 },
+      { x: 215, y: 0.5, z: -110, hw: 8.4 },
+      { x: 175, y: -2.5, z: -45, hw: 8.2, zone: 'tunnel' },
+      { x: 175, y: -2.5, z: 10, hw: 8.2, zone: 'underpass' },
+      { x: 190, y: -1.0, z: 130, hw: 8.8 },
+      { x: 280, y: 1.5, z: 235, hw: 9.0 },
+      // Upper GP Grandstand Overpass crossing at y = 14.5m above (175, 10)
+      { x: 375, y: 9.0, z: 140, hw: 8.4 },
+      { x: 325, y: 14.5, z: 20, hw: 8.2, zone: 'overpass' },
+      { x: 175, y: 14.5, z: 10, hw: 8.2, zone: 'bridge' },
+      { x: 55, y: 14.5, z: 15, hw: 8.4, zone: 'overpass' },
+      { x: -35, y: 13.5, z: 35, hw: 8.4, zone: 'overpass' },
+      { x: -112, y: 6.0, z: 105, hw: 8.8 },
+      { x: -85, y: 0.5, z: 190, hw: 9.2 },
     ],
     branch: {
       id: 'upper_branch',
       label: 'GP Upper Sky-Deck',
-      splitFrac: 0.43,
-      mergeFrac: 0.64,
+      splitFrac: 0.55,
+      mergeFrac: 0.75,
       midPoints: [
-        { x: 128, y: 12.0, z: -25, hw: 6.0, zone: 'overpass' },
-        { x: 128, y: 13.0, z: 65, hw: 6.0, zone: 'overpass' },
-        { x: 168, y: 10.5, z: 165, hw: 6.0, zone: 'bridge' },
+        { x: 265, y: 14.5, z: 260, hw: 7.6, zone: 'overpass' },
+        { x: 385, y: 15.2, z: 250, hw: 7.6, zone: 'bridge' },
+        { x: 415, y: 15.0, z: 120, hw: 7.6, zone: 'overpass' },
       ],
     },
   },
@@ -231,37 +236,38 @@ const TRACK_BLUEPRINTS = {
     laps: 2,
     gapFracs: [0.17],
     points: [
-      { x: 0, y: 4.0, z: 165, hw: 7.4, zone: 'bridge' },
-      { x: 0, y: 4.0, z: 95, hw: 7.4, zone: 'bridge' },
-      { x: 0, y: 4.0, z: 0, hw: 7.4, zone: 'bridge' },
-      { x: 0, y: 6.5, z: -145, hw: 7.2, zone: 'bridge' },
+      { x: 0, y: 4.0, z: 165, hw: 9.0, zone: 'bridge' },
+      { x: 0, y: 4.0, z: 95, hw: 9.0, zone: 'bridge' },
+      { x: 0, y: 4.0, z: 0, hw: 9.0, zone: 'bridge' },
+      { x: 0, y: 6.5, z: -145, hw: 8.8, zone: 'bridge' },
       // Upper suspension span (with gap)
-      { x: 45, y: 14.0, z: -275, hw: 6.4, zone: 'bridge' },
-      { x: 165, y: 15.5, z: -355, hw: 6.4, zone: 'bridge' },
-      { x: 295, y: 15.0, z: -305, hw: 6.8, zone: 'bridge' },
-      { x: 315, y: 10.5, z: -185, hw: 6.8 },
-      // Lower Harbor Deck crossing beneath Upper Span at (165, 5)
-      { x: 195, y: 2.0, z: -95, hw: 6.8, zone: 'bridge' },
-      { x: 165, y: 1.5, z: -5, hw: 6.8, zone: 'underpass' },
-      { x: 185, y: 2.0, z: 110, hw: 6.8, zone: 'bridge' },
-      { x: 270, y: 4.5, z: 215, hw: 6.8 },
-      // Upper Harbor Crossing at y = 14.5m above Lower Deck
-      { x: 345, y: 10.0, z: 125, hw: 6.4, zone: 'bridge' },
-      { x: 295, y: 14.5, z: 10, hw: 6.2, zone: 'bridge' },
-      { x: 165, y: 14.5, z: -5, hw: 6.2, zone: 'bridge' },
-      { x: 65, y: 12.0, z: 10, hw: 6.4, zone: 'bridge' },
-      { x: -55, y: 6.5, z: 75, hw: 6.8, zone: 'bridge' },
-      { x: -58, y: 4.0, z: 155, hw: 7.2, zone: 'bridge' },
+      { x: 45, y: 14.0, z: -275, hw: 8.0, zone: 'bridge' },
+      { x: 165, y: 15.5, z: -355, hw: 8.0, zone: 'bridge' },
+      { x: 300, y: 15.0, z: -305, hw: 8.2, zone: 'bridge' },
+      { x: 325, y: 9.0, z: -185, hw: 8.2 },
+      // Lower Harbor Deck crossing beneath Upper Span at (165, -5)
+      { x: 205, y: 0.5, z: -100, hw: 8.2, zone: 'bridge' },
+      { x: 165, y: -0.5, z: -5, hw: 8.2, zone: 'underpass' },
+      { x: 190, y: 0.5, z: 120, hw: 8.6, zone: 'bridge' },
+      { x: 280, y: 3.0, z: 230, hw: 8.8, zone: 'bridge' },
+      // Upper Harbor Crossing at y = 16.0m above Lower Deck (-0.5m -> 16.5m clearance!)
+      { x: 380, y: 11.0, z: 135, hw: 8.2, zone: 'bridge' },
+      { x: 320, y: 16.0, z: 10, hw: 8.0, zone: 'bridge' },
+      { x: 165, y: 16.0, z: -5, hw: 8.0, zone: 'bridge' },
+      { x: 55, y: 16.0, z: 10, hw: 8.0, zone: 'bridge' },
+      { x: -35, y: 15.8, z: 45, hw: 8.2, zone: 'bridge' },
+      { x: -115, y: 9.5, z: 120, hw: 8.4, zone: 'bridge' },
+      { x: -85, y: 4.5, z: 195, hw: 8.8, zone: 'bridge' },
     ],
     branch: {
       id: 'upper_branch',
       label: 'Upper Suspension Span',
-      splitFrac: 0.43,
-      mergeFrac: 0.64,
+      splitFrac: 0.55,
+      mergeFrac: 0.75,
       midPoints: [
-        { x: 120, y: 13.5, z: -30, hw: 5.6, zone: 'bridge' },
-        { x: 120, y: 14.5, z: 60, hw: 5.6, zone: 'bridge' },
-        { x: 160, y: 12.0, z: 155, hw: 5.6, zone: 'bridge' },
+        { x: 265, y: 15.5, z: 255, hw: 7.4, zone: 'bridge' },
+        { x: 385, y: 16.5, z: 240, hw: 7.4, zone: 'bridge' },
+        { x: 420, y: 16.2, z: 115, hw: 7.4, zone: 'bridge' },
       ],
     },
   },
@@ -432,34 +438,66 @@ export class TrackSystem {
     this.samples = mainSeg.samples;
     this.totalLength = mainSeg.totalLength;
 
-    // Build Split-Level Elevated Branch anchored smoothly to main at splitFrac -> mergeFrac
+    // Build Split-Level Elevated Branch cleanly SIDE-BY-SIDE at split & merge (ZERO overbridge clipping!)
     if (blueprint.branch) {
       const b = blueprint.branch;
       const splitS = b.splitFrac * this.totalLength;
       const mergeS = b.mergeFrac * this.totalLength;
       const startFrame = this.sampleAt(splitS, null, 'main');
-      const leadFrame = this.sampleAt(splitS + 26, null, 'main');
-      const trailFrame = this.sampleAt(mergeS - 26, null, 'main');
+      const flareOutFrame = this.sampleAt(splitS + 34, null, 'main');
+      const climbFrame = this.sampleAt(splitS + 92, null, 'main');
+      const descendFrame = this.sampleAt(mergeS - 82, null, 'main');
+      const flareInFrame = this.sampleAt(mergeS - 34, null, 'main');
       const endFrame = this.sampleAt(mergeS, null, 'main');
 
+      const seamOffStart = Math.max(4.5, startFrame.halfWidth * 0.55);
+      const seamOffEnd = Math.max(4.5, endFrame.halfWidth * 0.55);
+      const fullClearStart = flareOutFrame.halfWidth + 11.5;
+      const fullClearClimb = climbFrame.halfWidth + 15.5;
+      const fullClearEnd = flareInFrame.halfWidth + 11.5;
+
       const branchPts = [
-        { x: startFrame.center.x, y: startFrame.center.y, z: startFrame.center.z, hw: startFrame.halfWidth, zone: 'normal' },
+        // Ground-level RIGHT parallel lane entry (flush with main right side — zero crossing!)
         {
-          x: leadFrame.center.x - leadFrame.right.x * 3.5,
-          y: leadFrame.center.y + 3.8,
-          z: leadFrame.center.z - leadFrame.right.z * 3.5,
-          hw: 5.8,
+          x: startFrame.center.x + startFrame.right.x * seamOffStart,
+          y: startFrame.center.y,
+          z: startFrame.center.z + startFrame.right.z * seamOffStart,
+          hw: 7.6,
+          zone: 'normal',
+        },
+        // Stays flat until completely clear laterally outside main's right edge!
+        {
+          x: flareOutFrame.center.x + flareOutFrame.right.x * fullClearStart,
+          y: flareOutFrame.center.y + 0.15,
+          z: flareOutFrame.center.z + flareOutFrame.right.z * fullClearStart,
+          hw: 7.6,
+          zone: 'normal',
+        },
+        // Now safely clear (>18m lateral), climb smoothly onto Express Overbridge
+        {
+          x: climbFrame.center.x + climbFrame.right.x * fullClearClimb,
+          y: Math.max(climbFrame.center.y + 8.0, 9.0),
+          z: climbFrame.center.z + climbFrame.right.z * fullClearClimb,
+          hw: 7.6,
           zone: 'overpass',
         },
         ...b.midPoints,
+        // Match main's already-elevated eastern highway approach seamlessly at merge!
         {
-          x: trailFrame.center.x - trailFrame.right.x * 3.5,
-          y: trailFrame.center.y + 4.2,
-          z: trailFrame.center.z - trailFrame.right.z * 3.5,
-          hw: 5.8,
+          x: flareInFrame.center.x + flareInFrame.right.x * fullClearEnd,
+          y: flareInFrame.center.y + 0.15,
+          z: flareInFrame.center.z + flareInFrame.right.z * fullClearEnd,
+          hw: 7.6,
           zone: 'overpass',
         },
-        { x: endFrame.center.x, y: endFrame.center.y, z: endFrame.center.z, hw: endFrame.halfWidth, zone: 'normal' },
+        // Flush merge onto elevated main right half (zero drop/wall!)
+        {
+          x: endFrame.center.x + endFrame.right.x * seamOffEnd,
+          y: endFrame.center.y,
+          z: endFrame.center.z + endFrame.right.z * seamOffEnd,
+          hw: 7.6,
+          zone: 'overpass',
+        },
       ];
 
       const branchSeg = this.buildSplineSegment({
@@ -698,25 +736,30 @@ export class TrackSystem {
   }
 
   /**
-   * Checks if car can fork onto upper_branch or merge back onto main cleanly.
+   * Checks if car can fork onto upper_branch (right lanes at fork) or merge back onto main cleanly.
    */
   checkForkOrMerge(segmentId, s, lateralOffset) {
     const branch = this.segments.upper_branch;
     if (!branch) return null;
 
     if (segmentId === 'main') {
-      const dsFromSplit = s - branch.splitS;
-      if (dsFromSplit >= 0 && dsFromSplit <= 24 && lateralOffset < -2.2) {
-        return this.projectWorldPointToSegment('upper_branch', this.sampleAt(s, null, 'main').center, lateralOffset);
+      const dsFromSplit = this.signedDeltaS(branch.splitS, s, 'main');
+      if (dsFromSplit >= -4 && dsFromSplit <= 26 && lateralOffset > 1.8) {
+        const mainFr = this.sampleAt(s, null, 'main');
+        const carWorld = mainFr.center.clone().addScaledVector(mainFr.right, lateralOffset);
+        const proj = this.projectWorldPointToSegment('upper_branch', carWorld, 0);
+        if (proj && proj.distHoriz < mainFr.halfWidth + 5.0) {
+          return proj;
+        }
       }
     } else if (segmentId === 'upper_branch') {
-      if (s >= branch.totalLength - 4) {
-        const frameMain = this.sampleAt(branch.mergeS, null, 'main');
-        return {
-          segmentId: 'main',
-          s: branch.mergeS,
-          lateralOffset: THREE.MathUtils.clamp(lateralOffset - 2.0, -frameMain.halfWidth + 1.4, frameMain.halfWidth - 1.4),
-        };
+      if (s >= branch.totalLength - 24) {
+        const upperFr = this.sampleAt(s, null, 'upper_branch');
+        const carWorld = upperFr.center.clone().addScaledVector(upperFr.right, lateralOffset);
+        const proj = this.projectWorldPointToSegment('main', carWorld, 3.5);
+        if (proj && (s >= branch.totalLength - 4 || lateralOffset < -upperFr.halfWidth + 2.6)) {
+          return proj;
+        }
       }
     }
     return null;

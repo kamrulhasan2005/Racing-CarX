@@ -115,10 +115,10 @@ export class RampManager {
       });
     }
 
-    // 2. Road-to-Upper Transfer Ramp along 'main' (launches from split throat onto rising 'upper_branch')
+    // 2. Road-to-Upper Transfer Ramp along 'main' (launches from right split throat onto 'upper_branch')
     const branch = trackSystem.segments.upper_branch;
     if (branch) {
-      const targetS = trackSystem.wrapS(branch.splitS + 32, 'main');
+      const targetS = trackSystem.wrapS(branch.splitS + 42, 'main');
       const fr = trackSystem.sampleAt(targetS, null, 'main');
       if (fr.zone !== 'tunnel') {
         this.addRamp({
@@ -128,9 +128,9 @@ export class RampManager {
           sEnd: targetS,
           length: 14.0,
           height: 3.9,
-          latCenter: -1.4,
-          halfWidth: 2.35,
-          boost: 1.18,
+          latCenter: 2.2,
+          halfWidth: 2.4,
+          boost: 1.22,
           barrelRollDir: 0,
           trackSystem,
         });

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v6-multilevel';
+const CACHE_NAME = 'racing-carx-v7-lanes';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

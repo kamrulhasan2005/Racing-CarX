@@ -170,6 +170,17 @@ export class ObstacleManager {
         ) {
           continue;
         }
+        const br = trackSystem.segments.upper_branch;
+        if (seg.id === 'main' && br) {
+          if (
+            Math.abs(trackSystem.signedDeltaS(br.splitS, s, 'main')) < 42 ||
+            Math.abs(trackSystem.signedDeltaS(br.mergeS, s, 'main')) < 42
+          ) {
+            continue;
+          }
+        } else if (seg.id === 'upper_branch' && (s < 42 || s > seg.totalLength - 42)) {
+          continue;
+        }
         const frame = trackSystem.getWorldTransform(s, 0, 0, tmpPos, tmpQuat, seg.id);
         const maxOffset = Math.max(1.5, frame.halfWidth - 2.1);
 

@@ -418,9 +418,28 @@ export class RoadManager {
       });
     }
 
+    const branchSeg = this.track.segments.upper_branch;
     const skipGapQuad = seg.id === 'main'
       ? (r0, r1) => Boolean(this.track.getGapAt((r0.s + r1.s) * 0.5, 'main'))
       : null;
+    const isSeamOpenSide = (side, midS) => {
+      if (!branchSeg) return false;
+      if (seg.id === 'main' && side === 1) {
+        return (
+          Math.abs(this.track.signedDeltaS(branchSeg.splitS + 10, midS, 'main')) < 22 ||
+          Math.abs(this.track.signedDeltaS(branchSeg.mergeS - 10, midS, 'main')) < 22
+        );
+      }
+      if (seg.id === 'upper_branch' && side === -1) {
+        return midS < 32 || midS > seg.totalLength - 32;
+      }
+      return false;
+    };
+    const skipDeckBottomQuad = (r0, r1) => {
+      if (skipGapQuad && skipGapQuad(r0, r1)) return true;
+      const midS = (r0.s + r1.s) * 0.5;
+      return seg.id === 'upper_branch' && (midS < 32 || midS > seg.totalLength - 32);
+    };
 
     const chunkSize = 34;
     for (let start = 0; start < ringCount; start += chunkSize) {
@@ -456,12 +475,16 @@ export class RoadManager {
           }),
           1,
           0.05,
-          skipGapQuad
+          skipDeckBottomQuad
         )
       );
       sectorGroup.add(new THREE.Mesh(deckBottomGeo, this.concreteMat));
 
       for (const side of [-1, 1]) {
+        const skipSideQuad = (r0, r1) =>
+          Boolean(skipGapQuad && skipGapQuad(r0, r1)) ||
+          isSeamOpenSide(side, (r0.s + r1.s) * 0.5);
+
         const curbGeo = this.trackGeo(
           buildStripGeometry(
             chunkRings,
@@ -476,7 +499,7 @@ export class RoadManager {
             },
             1,
             0.35,
-            skipGapQuad
+            skipSideQuad
           )
         );
         sectorGroup.add(new THREE.Mesh(curbGeo, this.curbMat));
@@ -495,7 +518,7 @@ export class RoadManager {
             },
             1,
             0.05,
-            skipGapQuad
+            skipSideQuad
           )
         );
         sectorGroup.add(new THREE.Mesh(shoulderGeo, this.shoulderMat));
@@ -515,7 +538,7 @@ export class RoadManager {
             },
             1,
             0.2,
-            skipGapQuad
+            skipSideQuad
           )
         );
         sectorGroup.add(new THREE.Mesh(railGeo, this.railMat));
@@ -526,16 +549,19 @@ export class RoadManager {
   }
 
   /**
-   * Checks if a world (x, y, z) pillar column would obstruct a lower road surface.
+   * Checks if a world (x, y, z) pillar column would obstruct ANY lower or nearby road lane.
    */
   wouldPillarBlockLowerRoad(px, py, pz, sourceSegId) {
     for (const seg of Object.values(this.track.segments)) {
       for (let i = 0; i < seg.samples.length; i += 2) {
         const smp = seg.samples[i];
-        if (smp.center.y >= py - 2.5) continue; // Only check roads LOWER than this deck
+        const dy = py - smp.center.y;
+        if (Math.abs(dy) > 24) continue;
+        if (seg.id === sourceSegId && dy < 2.2) continue;
+        if (seg.id !== sourceSegId && dy < -0.5) continue;
         const dx = px - smp.center.x;
         const dz = pz - smp.center.z;
-        const clearR = smp.halfWidth + 2.2;
+        const clearR = smp.halfWidth + 3.2;
         if (dx * dx + dz * dz < clearR * clearR) {
           return true;
         }
@@ -570,10 +596,10 @@ export class RoadManager {
       this.buildArchAt(cp.s, 'CHECKPOINT', true);
     }
 
-    // Highway Fork Gantry Sign at split point onto Upper Express Branch
+    // Highway Fork Gantry Sign at split point onto Upper Express Overbridge
     const branch = this.track.segments.upper_branch;
     if (branch) {
-      this.buildForkGantryAt(Math.max(15, branch.splitS - 18), 'UPPER FLYOVER', 'LOWER TUNNEL');
+      this.buildForkGantryAt(Math.max(15, branch.splitS - 18), 'LOWER HIGHWAY', 'UPPER OVERBRIDGE');
     }
 
     // Chevron Turn Signs across ALL segments
@@ -664,17 +690,24 @@ export class RoadManager {
           propGroup.add(strip);
         } else if (frame.zone === 'bridge') {
           if (i % 3 === 0) {
-            for (const side of [-1, 1]) {
-              const tower = new THREE.Mesh(
-                this.trackGeo(new THREE.BoxGeometry(0.95, 19, 1.2)),
-                this.steelMat
-              );
-              tower.position.set(side * (frame.halfWidth + 1.5), 9.0, 0);
-              propGroup.add(tower);
+            const pL = frame.center.clone().addScaledVector(frame.right, -(frame.halfWidth + 1.5));
+            const pR = frame.center.clone().addScaledVector(frame.right, frame.halfWidth + 1.5);
+            if (
+              !this.wouldPillarBlockLowerRoad(pL.x, frame.center.y, pL.z, seg.id) &&
+              !this.wouldPillarBlockLowerRoad(pR.x, frame.center.y, pR.z, seg.id)
+            ) {
+              for (const side of [-1, 1]) {
+                const tower = new THREE.Mesh(
+                  this.trackGeo(new THREE.BoxGeometry(0.95, 19, 1.2)),
+                  this.steelMat
+                );
+                tower.position.set(side * (frame.halfWidth + 1.5), 9.0, 0);
+                propGroup.add(tower);
+              }
+              const cross = new THREE.Mesh(beamGeo, this.steelMat);
+              cross.position.set(0, 17.5, 0);
+              propGroup.add(cross);
             }
-            const cross = new THREE.Mesh(beamGeo, this.steelMat);
-            cross.position.set(0, 17.5, 0);
-            propGroup.add(cross);
           }
         } else if (i % 2 === 0) {
           for (const side of [-1, 1]) {
