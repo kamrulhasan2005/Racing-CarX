@@ -907,6 +907,18 @@ body,
   color: var(--accent-gold);
 }
 
+.version-chip {
+  cursor: pointer;
+  color: var(--accent-cyan);
+  border-color: rgba(56, 189, 248, 0.4);
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.version-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent-cyan);
+}
+
 .menu-center-grid {
   display: flex;
   flex-direction: row-reverse;

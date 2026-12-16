@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v2-circuit';
+const CACHE_NAME = 'racing-carx-v3-circuit';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
@@ -28,12 +28,30 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-      )
-      .then(() => self.clients.claim())
+    (async () => {
+      const keys = await caches.keys();
+      const oldKeys = keys.filter((k) => k !== CACHE_NAME);
+      await Promise.all(oldKeys.map((k) => caches.delete(k)));
+      await self.clients.claim();
+
+      // Force-refresh already-open old PWA windows (including legacy v1 installs)
+      if (oldKeys.length > 0) {
+        const windowClients = await self.clients.matchAll({
+          type: 'window',
+          includeUncontrolled: true,
+        });
+        for (const client of windowClients) {
+          try {
+            client.postMessage({ type: 'SW_UPDATED', version: CACHE_NAME });
+            if ('navigate' in client) {
+              await client.navigate(client.url);
+            }
+          } catch {
+            // Ignore navigation refusal on restricted platforms
+          }
+        }
+      }
+    })()
   );
 });
 
@@ -42,13 +60,19 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Never cache sw.js or version.json
+  if (url.pathname === '/sw.js' || url.pathname === '/version.json') {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
+
   const isHtmlOrManifest =
     event.request.mode === 'navigate' ||
     url.pathname === '/' ||
     url.pathname === '/index.html' ||
     url.pathname === '/manifest.webmanifest';
 
-  // Network-first for HTML & manifest so already-installed PWAs always receive updates
+  // Network-first for HTML & manifest so installed PWAs always receive updates
   if (isHtmlOrManifest) {
     event.respondWith(
       fetch(event.request, { cache: 'no-cache' })

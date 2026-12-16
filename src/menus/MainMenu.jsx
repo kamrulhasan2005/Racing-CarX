@@ -8,6 +8,7 @@ import {
 } from '../game/EnvironmentManager';
 import { GAME_MODES, getGameModeById } from '../game/gameModes';
 import { MISSIONS } from '../missions/missionsData';
+import { APP_VERSION, forceRefreshApp } from '../version';
 
 /**
  * Scrollable, mobile-first Main Menu with prominent central/top PLAY button.
@@ -44,11 +45,20 @@ export function MainMenu({
           <img src="/icon-192.png" alt="Racing-CarX Logo" className="menu-app-logo" />
           <div>
             <h1 className="menu-game-title">RACING-CARX</h1>
-            <p className="menu-game-sub">3D ULTIMATE TRAFFIC RACER</p>
+            <p className="menu-game-sub">3D CIRCUIT RACING · v{APP_VERSION}</p>
           </div>
         </div>
 
         <div className="menu-player-chips">
+          <button
+            type="button"
+            className="menu-chip version-chip"
+            title="Check & Refresh Latest Update"
+            onClick={() => forceRefreshApp()}
+          >
+            <span>↻</span>
+            <span>v{APP_VERSION}</span>
+          </button>
           {!isInstalledApp && (
             <button type="button" className="install-app-btn" onClick={onInstallApp}>
               📲 Install App
