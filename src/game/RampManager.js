@@ -119,7 +119,8 @@ export class RampManager {
     const branches = trackSystem.getBranches ? trackSystem.getBranches() : [];
     for (const branch of branches) {
       const side = branch.side || 1;
-      const targetS = trackSystem.wrapS(branch.splitS + 44, 'main');
+      // Place transfer ramp well past the 2-road fork mouth so fork choices stay clean & spike-free
+      const targetS = trackSystem.wrapS(branch.splitS + 108, 'main');
       const fr = trackSystem.sampleAt(targetS, null, 'main');
       if (fr.zone !== 'tunnel') {
         this.addRamp({
@@ -128,10 +129,10 @@ export class RampManager {
           sStart: trackSystem.wrapS(targetS - 14, 'main'),
           sEnd: targetS,
           length: 14.0,
-          height: 3.9,
-          latCenter: side * 2.4,
-          halfWidth: 2.4,
-          boost: 1.24,
+          height: 3.6,
+          latCenter: side * 2.8,
+          halfWidth: 2.3,
+          boost: 1.14,
           barrelRollDir: 0,
           trackSystem,
         });

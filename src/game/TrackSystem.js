@@ -347,8 +347,8 @@ export class TrackSystem {
       const alpha = (targetS - cumLen[denseIdx]) / segSpan;
       const u = THREE.MathUtils.clamp((denseIdx + alpha) / denseCount, 0, 1);
 
-      const center = curve.getPointAt(u);
-      const tangent = curve.getTangentAt(u).normalize();
+      const center = curve.getPoint(u);
+      const tangent = curve.getTangent(u).normalize();
 
       const ctrlF = u * (isLoop ? nCtrl : nCtrl - 1);
       const c0 = Math.min(nCtrl - 1, Math.floor(ctrlF));
@@ -475,8 +475,8 @@ export class TrackSystem {
       const flareInFrame = this.sampleAt(mergeS - 42, null, 'main');
       const endFrame = this.sampleAt(mergeS, null, 'main');
 
-      const seamOffStart = side * Math.max(4.5, startFrame.halfWidth * 0.55);
-      const seamOffEnd = side * Math.max(4.5, endFrame.halfWidth * 0.55);
+      const seamOffStart = side * Math.max(1.8, startFrame.halfWidth - 6.8);
+      const seamOffEnd = side * Math.max(0.6, endFrame.halfWidth - 7.6);
       const fullClearStart = side * (flareOutFrame.halfWidth + 14.0);
       const fullClearClimb = side * (climbFrame.halfWidth + 20.0);
       const fullClearEnd = side * (flareInFrame.halfWidth + 14.0);
@@ -819,7 +819,7 @@ export class TrackSystem {
   }
 
   /**
-   * Checks if car can fork onto ANY Express Overbridge branch or merge back onto main cleanly.
+   * Checks if car deliberately entered an Express Overbridge branch lane or merges back onto main cleanly.
    */
   checkForkOrMerge(segmentId, s, lateralOffset) {
     if (!this.branches || this.branches.length === 0) return null;
@@ -827,15 +827,18 @@ export class TrackSystem {
     if (segmentId === 'main') {
       for (const branch of this.branches) {
         const dsFromSplit = this.signedDeltaS(branch.splitS, s, 'main');
+        if (dsFromSplit < 6 || dsFromSplit > 28) continue;
+
         const side = branch.side || 1;
-        const inForkLane = side > 0 ? lateralOffset > 1.8 : lateralOffset < -1.8;
-        if (dsFromSplit >= -6 && dsFromSplit <= 28 && inForkLane) {
-          const mainFr = this.sampleAt(s, null, 'main');
-          const carWorld = mainFr.center.clone().addScaledVector(mainFr.right, lateralOffset);
-          const proj = this.projectWorldPointToSegment(branch.id, carWorld, 0);
-          if (proj && proj.distHoriz < mainFr.halfWidth + 5.5) {
-            return proj;
-          }
+        const mainFr = this.sampleAt(s, null, 'main');
+        const forkThreshold = mainFr.halfWidth * 0.48;
+        const inForkLane = side > 0 ? lateralOffset >= forkThreshold : lateralOffset <= -forkThreshold;
+        if (!inForkLane) continue;
+
+        const carWorld = mainFr.center.clone().addScaledVector(mainFr.right, lateralOffset);
+        const proj = this.projectWorldPointToSegment(branch.id, carWorld, 0);
+        if (proj && proj.s >= 3.0 && proj.distHoriz < proj.halfWidth + 0.5) {
+          return proj;
         }
       }
     } else {
@@ -848,9 +851,9 @@ export class TrackSystem {
         const proj = this.projectWorldPointToSegment('main', carWorld, side * 3.5);
         const steerToMain =
           side > 0
-            ? lateralOffset < -upperFr.halfWidth + 2.6
-            : lateralOffset > upperFr.halfWidth - 2.6;
-        if (proj && (s >= branch.totalLength - 4 || steerToMain)) {
+            ? lateralOffset < -upperFr.halfWidth + 2.4
+            : lateralOffset > upperFr.halfWidth - 2.4;
+        if (proj && (s >= branch.totalLength - 1.2 || steerToMain)) {
           return proj;
         }
       }
@@ -859,14 +862,14 @@ export class TrackSystem {
   }
 
   /**
-   * Projects a 3D world position onto a specific segment to find nearest (s, lateralOffset, surfaceY).
+   * Projects a 3D world position onto a specific segment with continuous spline interpolation (zero jump).
    */
   projectWorldPointToSegment(segmentId, worldPos, fallbackLat = 0) {
     const seg = this.getSegment(segmentId);
     let bestSample = seg.samples[0];
     let bestDistSq = Infinity;
 
-    for (let i = 0; i < seg.samples.length; i += 2) {
+    for (let i = 0; i < seg.samples.length; i += 1) {
       const smp = seg.samples[i];
       const dx = worldPos.x - smp.center.x;
       const dz = worldPos.z - smp.center.z;
@@ -877,18 +880,26 @@ export class TrackSystem {
       }
     }
 
-    const offsetVec = new THREE.Vector3().subVectors(worldPos, bestSample.center);
-    const lat = Number.isFinite(offsetVec.dot(bestSample.right))
-      ? THREE.MathUtils.clamp(offsetVec.dot(bestSample.right), -bestSample.halfWidth + 1.0, bestSample.halfWidth - 1.0)
+    const coarseVec = new THREE.Vector3().subVectors(worldPos, bestSample.center);
+    const along = coarseVec.dot(bestSample.forward);
+    const exactS = this.wrapS(bestSample.s + (Number.isFinite(along) ? along : 0), segmentId);
+    const exactFrame = this.sampleAt(exactS, null, segmentId);
+
+    const offsetVec = new THREE.Vector3().subVectors(worldPos, exactFrame.center);
+    const latRaw = offsetVec.dot(exactFrame.right);
+    const lat = Number.isFinite(latRaw)
+      ? THREE.MathUtils.clamp(latRaw, -exactFrame.halfWidth + 1.0, exactFrame.halfWidth - 1.0)
       : fallbackLat;
+    const dx = worldPos.x - exactFrame.center.x;
+    const dz = worldPos.z - exactFrame.center.z;
 
     return {
       segmentId: seg.id,
-      s: bestSample.s,
+      s: exactS,
       lateralOffset: lat,
-      centerY: bestSample.center.y,
-      distHoriz: Math.sqrt(bestDistSq),
-      halfWidth: bestSample.halfWidth,
+      centerY: exactFrame.center.y,
+      distHoriz: Math.hypot(dx, dz),
+      halfWidth: exactFrame.halfWidth,
     };
   }
 

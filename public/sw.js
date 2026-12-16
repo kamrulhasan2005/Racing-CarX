@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v8-mega';
+const CACHE_NAME = 'racing-carx-v9-forkfix';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
