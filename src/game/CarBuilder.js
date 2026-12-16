@@ -56,8 +56,15 @@ export function buildCarModel(carSpec, customization = {}) {
   const underglowColor = customization.underglowColor || null;
 
   const root = new THREE.Group();
+  // Pivot group centered at car center-of-mass height so barrel rolls spin wheels + body together
+  const bodyPivotY = dims.wheelR + 0.38;
+  const bodyGroup = new THREE.Group();
+  bodyGroup.position.y = bodyPivotY;
+  root.add(bodyGroup);
+
   const chassisGroup = new THREE.Group();
-  root.add(chassisGroup);
+  chassisGroup.position.y = -bodyPivotY;
+  bodyGroup.add(chassisGroup);
 
   const paintMat = new THREE.MeshStandardMaterial({
     color: paintHex,
@@ -282,12 +289,12 @@ export function buildCarModel(carSpec, customization = {}) {
 
   for (const w of wheelCoords) {
     const steerPivot = new THREE.Group();
-    steerPivot.position.set(w.x, w.y, w.z);
+    steerPivot.position.set(w.x, w.y - bodyPivotY, w.z);
 
     const spinGroup = buildWheelMesh(dims.wheelR, rimDesign, tireMat, rimMat, spokeAccentMat);
     steerPivot.add(spinGroup);
 
-    root.add(steerPivot);
+    bodyGroup.add(steerPivot);
     allWheelSpinMeshes.push(spinGroup);
     if (w.isFront) {
       frontWheelSteerPivots.push(steerPivot);
@@ -296,6 +303,7 @@ export function buildCarModel(carSpec, customization = {}) {
 
   return {
     root,
+    bodyGroup,
     chassisGroup,
     frontWheelSteerPivots,
     allWheelSpinMeshes,

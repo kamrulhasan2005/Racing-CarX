@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getCarById } from '../garage/carCatalog';
 import { buildCarModel } from './CarBuilder';
+import { TUNNEL_ROOF_Y } from './TrackSystem';
 
 const GRAVITY = 19.8;
 
@@ -58,6 +59,7 @@ export class PlayerCar {
     this.barrelRolls = 0;
     this.activeRamp = null;
     this.wasOverGap = false;
+    this.onTunnelRoof = false;
 
     this.nitro = 100;
     this.isNitroActive = false;
@@ -135,6 +137,7 @@ export class PlayerCar {
     this.barrelRolls = 0;
     this.activeRamp = null;
     this.wasOverGap = false;
+    this.onTunnelRoof = false;
 
     this.group.position.set(initialLateral, 0, 0);
     this.group.rotation.set(0, 0, 0);
@@ -201,8 +204,10 @@ export class PlayerCar {
     this.rightDir.copy(frame.right);
     this.upDir.copy(frame.up);
 
-    // Update projected ground shadow beneath the car
+    // Update projected ground shadow beneath the car (on road or on top of tunnel roof)
     const overGap = Boolean(trackSystem.getGapAt(this.trackS));
+    const tunnelHere = trackSystem.getTunnelAt(this.trackS);
+    const roofShadow = Boolean(tunnelHere && (this.onTunnelRoof || this.airY >= TUNNEL_ROOF_Y - 1.2));
     if (this.airShadow) {
       this.airShadow.visible = this.group.visible && !overGap;
       if (this.airShadow.visible) {
@@ -213,9 +218,10 @@ export class PlayerCar {
           this._shadowPos,
           this._shadowQuat
         );
-        this.airShadow.position.copy(this._shadowPos).addScaledVector(frame.up, 0.06);
+        const shadowBaseY = roofShadow ? TUNNEL_ROOF_Y + 0.06 : 0.06;
+        this.airShadow.position.copy(this._shadowPos).addScaledVector(frame.up, shadowBaseY);
         this.airShadow.quaternion.copy(this._shadowQuat);
-        const h = Math.max(0, this.airY);
+        const h = Math.max(0, this.airY - (shadowBaseY - 0.06));
         const sScale = Math.max(0.45, 1 - h * 0.055);
         this.airShadow.scale.set(0.95 * sScale, 1, 1.9 * sScale);
         this.shadowMat.opacity = Math.max(0.16, 0.52 - h * 0.045);
@@ -388,13 +394,26 @@ export class PlayerCar {
     let fellInGap = null;
 
     const gapHere = trackSystem ? trackSystem.getGapAt(this.trackS) : null;
+    const tunnelHere = trackSystem ? trackSystem.getTunnelAt(this.trackS) : null;
     const rampHit =
       trackSystem && rampManager
         ? rampManager.getRampAt(this.trackS, this.lateralOffset, trackSystem)
         : null;
 
     if (!this.isAirborne) {
-      if (rampHit) {
+      if (this.onTunnelRoof) {
+        if (tunnelHere) {
+          this.airY = TUNNEL_ROOF_Y;
+          this.airPitch = THREE.MathUtils.lerp(this.airPitch, 0, 1 - Math.exp(-12 * dt));
+          this.airRoll = THREE.MathUtils.lerp(this.airRoll, 0, 1 - Math.exp(-12 * dt));
+        } else {
+          // Drove off the end of the tunnel roof -> drop/launch back toward the highway!
+          this.onTunnelRoof = false;
+          this.isAirborne = true;
+          this.verticalVel = 1.6;
+          this.airTime = 0;
+        }
+      } else if (rampHit) {
         this.airY = rampHit.surfaceY;
         this.activeRamp = rampHit.ramp;
         this.airPitch = rampHit.slopeAngle * 0.85;
@@ -402,7 +421,6 @@ export class PlayerCar {
           ? rampHit.u * rampHit.ramp.barrelRollDir * 0.35
           : 0;
 
-        // Trigger launch right at the ramp lip!
         if (rampHit.u >= 0.94 && this.speedKmh >= 48) {
           this.launchFromRamp(rampHit.ramp, speedMs, rawSteer);
           jumpLaunched = {
@@ -423,7 +441,6 @@ export class PlayerCar {
           this.activeRamp = null;
         }
       } else if (gapHere) {
-        // Drove off edge of broken gap without launching high enough
         this.isAirborne = true;
         this.verticalVel = -1.5;
         this.airTime = 0;
@@ -438,7 +455,12 @@ export class PlayerCar {
       this.airY += this.verticalVel * dt;
       this.airTime += dt;
 
-      // Smooth parabolic pitch tilt & optional barrel roll rotation
+      // Prevent jumping straight upward through a tunnel ceiling from inside
+      if (!this.onTunnelRoof && tunnelHere && this.airY > 4.6 && this.airY < TUNNEL_ROOF_Y - 1.2 && this.verticalVel > 0) {
+        this.airY = 4.6;
+        this.verticalVel = -Math.abs(this.verticalVel) * 0.45;
+      }
+
       const targetAirPitch = THREE.MathUtils.clamp(this.verticalVel * 0.032, -0.34, 0.48);
       this.airPitch = THREE.MathUtils.lerp(this.airPitch, targetAirPitch, 1 - Math.exp(-6 * dt));
 
@@ -448,8 +470,8 @@ export class PlayerCar {
           this.barrelRolls,
           Math.floor((Math.abs(this.airRoll) + 0.45) / (Math.PI * 2))
         );
-        // Smoothly assist leveling near touchdown
-        if (this.airY < 1.5 && this.verticalVel < 0) {
+        const roofHeightRef = tunnelHere && this.airY >= TUNNEL_ROOF_Y - 1.2 ? TUNNEL_ROOF_Y : 0;
+        if (this.airY - roofHeightRef < 1.5 && this.verticalVel < 0) {
           const nearestTurn = Math.round(this.airRoll / (Math.PI * 2)) * (Math.PI * 2);
           this.airRoll = THREE.MathUtils.lerp(this.airRoll, nearestTurn, 1 - Math.exp(-10 * dt));
         }
@@ -461,15 +483,19 @@ export class PlayerCar {
         );
       }
 
-      const groundFloor = gapHere ? -4.5 : rampHit ? rampHit.surfaceY : 0;
+      const roofFloor =
+        tunnelHere && (this.onTunnelRoof || this.airY >= TUNNEL_ROOF_Y - 1.2)
+          ? TUNNEL_ROOF_Y
+          : 0;
+      const groundFloor = gapHere ? -4.5 : Math.max(roofFloor, rampHit ? rampHit.surfaceY : 0);
 
       if (gapHere && this.airY <= -1.8) {
-        // Fell short in canyon/bridge gap -> dramatic recovery onto landing deck
         fellInGap = { gap: gapHere };
         this.trackS = trackSystem.wrapS(gapHere.endS + 4.5);
         this.airY = 0.2;
         this.verticalVel = 0;
         this.isAirborne = false;
+        this.onTunnelRoof = false;
         this.airTime = 0;
         this.airPitch = 0;
         this.airRoll = 0;
@@ -479,7 +505,6 @@ export class PlayerCar {
         this.instabilityTimer = 0.55;
         this.damageLevel = Math.min(100, this.damageLevel + 16);
       } else if (!gapHere && this.airY <= groundFloor) {
-        // Touchdown Landing Physics!
         const impactSpeed = Math.abs(this.verticalVel);
         const twoPi = Math.PI * 2;
         const normRoll = ((this.airRoll % twoPi) + twoPi) % twoPi;
@@ -501,12 +526,16 @@ export class PlayerCar {
           this.damageLevel = Math.min(100, this.damageLevel + 5);
         }
 
+        const landedOnTunnelRoof = Boolean(tunnelHere && groundFloor >= TUNNEL_ROOF_Y - 0.1);
+        this.onTunnelRoof = landedOnTunnelRoof;
+
         if (this.airTime > 0.16) {
           landingInfo = {
             airTime: this.airTime,
             barrelRolls: this.barrelRolls,
             isPerfect,
             impactSpeed,
+            landedOnTunnelRoof,
           };
         }
 
@@ -539,8 +568,13 @@ export class PlayerCar {
     this.rollAngle = THREE.MathUtils.lerp(this.rollAngle, targetRoll, 1 - Math.exp(-8 * dt));
     this.pitchAngle = THREE.MathUtils.lerp(this.pitchAngle, targetPitch, 1 - Math.exp(-8.5 * dt));
 
-    this.modelAssembly.chassisGroup.rotation.z = this.rollAngle + this.airRoll;
-    this.modelAssembly.chassisGroup.rotation.x = this.pitchAngle + this.airPitch;
+    // Grounded chassis suspension roll/pitch; whole car (body + wheels) rotates on bodyGroup
+    this.modelAssembly.chassisGroup.rotation.z = this.rollAngle;
+    this.modelAssembly.chassisGroup.rotation.x = this.pitchAngle;
+    if (this.modelAssembly.bodyGroup) {
+      this.modelAssembly.bodyGroup.rotation.z = this.airRoll;
+      this.modelAssembly.bodyGroup.rotation.x = this.airPitch;
+    }
 
     const wheelSteerRad = -this.steerFactor * 0.34;
     for (const pivot of this.modelAssembly.frontWheelSteerPivots) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAR_CATALOG } from '../garage/carCatalog';
 import { buildCarModel } from './CarBuilder';
+import { TUNNEL_ROOF_Y } from './TrackSystem';
 
 const RIVAL_PROFILES = [
   { name: 'Apex Ace', color: '#2563eb', baseSpeed: 214, cornerSkill: 0.96, mistakeRate: 0.04, spoiler: 'gt' },
@@ -116,6 +117,7 @@ export class RaceManager {
         airRoll: 0,
         airRollVel: 0,
         activeRamp: null,
+        onTunnelRoof: false,
       });
     }
   }
@@ -157,6 +159,7 @@ export class RaceManager {
       rival.airRoll = 0;
       rival.airRollVel = 0;
       rival.activeRamp = null;
+      rival.onTunnelRoof = false;
 
       trackSystem.getWorldTransform(
         rival.trackS,
@@ -400,15 +403,26 @@ export class RaceManager {
       rival.lateralOffset += dl * (1 - Math.exp(-4.6 * dt));
       rival.lateralOffset = THREE.MathUtils.clamp(rival.lateralOffset, -maxLat, maxLat);
 
-      // AI Ramp Launch, Airborne Gravity, Barrel Roll & Landing Physics
+      // AI Ramp Launch, Tunnel Roof Riding, Airborne Gravity & Barrel Roll Physics
       const rampHit = rampManager
         ? rampManager.getRampAt(rival.trackS, rival.lateralOffset, this.track)
         : null;
       const gapHere = this.track.getGapAt(rival.trackS);
+      const tunnelHere = this.track.getTunnelAt(rival.trackS);
       const speedMs = rival.currentSpeedKmh / 3.6;
 
       if (!rival.isAirborne) {
-        if (rampHit) {
+        if (rival.onTunnelRoof) {
+          if (tunnelHere) {
+            rival.airY = TUNNEL_ROOF_Y;
+            rival.airPitch = THREE.MathUtils.lerp(rival.airPitch, 0, 1 - Math.exp(-10 * dt));
+            rival.airRoll = THREE.MathUtils.lerp(rival.airRoll, 0, 1 - Math.exp(-10 * dt));
+          } else {
+            rival.onTunnelRoof = false;
+            rival.isAirborne = true;
+            rival.verticalVel = 1.4;
+          }
+        } else if (rampHit) {
           rival.airY = rampHit.surfaceY;
           rival.activeRamp = rampHit.ramp;
           rival.airPitch = rampHit.slopeAngle * 0.85;
@@ -442,13 +456,19 @@ export class RaceManager {
         rival.airPitch = THREE.MathUtils.clamp(rival.verticalVel * 0.032, -0.32, 0.45);
         if (Math.abs(rival.airRollVel) > 0.1) {
           rival.airRoll += rival.airRollVel * dt;
-          if (rival.airY < 1.4 && rival.verticalVel < 0) {
+          const roofRef = tunnelHere && rival.airY >= TUNNEL_ROOF_Y - 1.2 ? TUNNEL_ROOF_Y : 0;
+          if (rival.airY - roofRef < 1.4 && rival.verticalVel < 0) {
             const nearestTurn = Math.round(rival.airRoll / (Math.PI * 2)) * (Math.PI * 2);
             rival.airRoll = THREE.MathUtils.lerp(rival.airRoll, nearestTurn, 1 - Math.exp(-10 * dt));
           }
         }
-        const floorY = gapHere ? -4.0 : rampHit ? rampHit.surfaceY : 0;
+        const roofFloor =
+          tunnelHere && (rival.onTunnelRoof || rival.airY >= TUNNEL_ROOF_Y - 1.2)
+            ? TUNNEL_ROOF_Y
+            : 0;
+        const floorY = gapHere ? -4.0 : Math.max(roofFloor, rampHit ? rampHit.surfaceY : 0);
         if (!gapHere && rival.airY <= floorY) {
+          rival.onTunnelRoof = Boolean(tunnelHere && floorY >= TUNNEL_ROOF_Y - 0.1);
           rival.airY = floorY;
           rival.verticalVel = 0;
           rival.isAirborne = false;
@@ -460,6 +480,7 @@ export class RaceManager {
           rival.airY = 0;
           rival.verticalVel = 0;
           rival.isAirborne = false;
+          rival.onTunnelRoof = false;
         }
       }
 
@@ -474,9 +495,11 @@ export class RaceManager {
       rival.assembly.root.position.addScaledVector(fr.up, rival.airY);
       rival.assembly.root.quaternion.copy(this._tmpQuat);
       rival.assembly.chassisGroup.rotation.z =
-        THREE.MathUtils.clamp(-fr.curvature * (rival.currentSpeedKmh / 3.6) * 0.08, -0.08, 0.08) +
-        rival.airRoll;
-      rival.assembly.chassisGroup.rotation.x = rival.airPitch;
+        THREE.MathUtils.clamp(-fr.curvature * (rival.currentSpeedKmh / 3.6) * 0.08, -0.08, 0.08);
+      if (rival.assembly.bodyGroup) {
+        rival.assembly.bodyGroup.rotation.z = rival.airRoll;
+        rival.assembly.bodyGroup.rotation.x = rival.airPitch;
+      }
 
       const wheelDelta = step / rival.assembly.wheelRadius;
       for (const w of rival.assembly.allWheelSpinMeshes) {

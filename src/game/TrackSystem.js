@@ -178,6 +178,8 @@ export function getTrackBlueprint(environmentId) {
  * Parametric closed-loop 3D spline circuit with arc-length lookup, curvature, banking,
  * variable width, checkpoints, sharp-turn warnings, and mini-map projection.
  */
+export const TUNNEL_ROOF_Y = 7.2;
+
 export class TrackSystem {
   constructor(environmentId = 'coastal') {
     this.environmentId = environmentId;
@@ -188,6 +190,7 @@ export class TrackSystem {
     this.checkpoints = [];
     this.turnSigns = [];
     this.gaps = [];
+    this.tunnels = [];
     this.totalLength = 0;
 
     this.build(blueprint);
@@ -333,6 +336,27 @@ export class TrackSystem {
       }
     }
 
+    // Precompute contiguous tunnel roof spans matching RoadManager 28m tunnel blocks
+    this.tunnels = [];
+    const tunnelStep = 28;
+    const nSteps = Math.floor(this.totalLength / tunnelStep);
+    for (let i = 0; i < nSteps; i += 1) {
+      const sCenter = i * tunnelStep;
+      const fr = this.sampleAt(sCenter);
+      if (fr.zone === 'tunnel' && !this.getGapAt(sCenter)) {
+        const startS = Math.max(0, sCenter - tunnelStep * 0.5);
+        const endS = Math.min(this.totalLength, sCenter + tunnelStep * 0.5 + 1.5);
+        if (this.tunnels.length > 0 && startS <= this.tunnels[this.tunnels.length - 1].endS + 0.5) {
+          this.tunnels[this.tunnels.length - 1].endS = Math.max(
+            this.tunnels[this.tunnels.length - 1].endS,
+            endS
+          );
+        } else {
+          this.tunnels.push({ startS, endS });
+        }
+      }
+    }
+
     this.computeMinimapProjection();
   }
 
@@ -465,6 +489,19 @@ export class TrackSystem {
     for (const gap of this.gaps) {
       if (wrapped >= gap.startS && wrapped <= gap.endS) {
         return gap;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns tunnel span { startS, endS } if arc-length s lies inside/atop a tunnel section.
+   */
+  getTunnelAt(s) {
+    const wrapped = this.wrapS(s);
+    for (const t of this.tunnels) {
+      if (wrapped >= t.startS && wrapped <= t.endS) {
+        return t;
       }
     }
     return null;

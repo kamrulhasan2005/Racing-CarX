@@ -809,11 +809,15 @@ export class GameEngine {
           }
         }
         if (carState.landingInfo) {
-          const { airTime, barrelRolls, isPerfect, impactSpeed } = carState.landingInfo;
+          const { airTime, barrelRolls, isPerfect, impactSpeed, landedOnTunnelRoof } =
+            carState.landingInfo;
           this.particleFX.emitLandingDust(this.playerCar.position, impactSpeed);
           this.audioManager.playLanding(isPerfect);
           this.cameraController.triggerShake(isPerfect ? 0.18 : 0.46, 0.25);
-          if (barrelRolls > 0) {
+          if (landedOnTunnelRoof) {
+            this.scoreFloat += 220;
+            this.showBonusPopup('TUNNEL ROOF RUN! +220');
+          } else if (barrelRolls > 0) {
             const pts = barrelRolls * 300;
             this.scoreFloat += pts;
             this.runCoins += barrelRolls * 25;
