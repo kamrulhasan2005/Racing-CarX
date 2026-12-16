@@ -63,16 +63,193 @@ body,
 
 /* Top HUD Bar */
 .hud-top-bar {
+  position: relative;
   display: flex;
   align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hud-top-left,
+.hud-top-right {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 2;
+}
+
+.hud-top-right {
+  align-items: flex-end;
+}
+
+.hud-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-left-telemetry {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.hud-minimap-box {
+  width: 96px;
+  height: 96px;
+  border-radius: 14px;
+  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  backdrop-filter: blur(8px);
+  padding: 4px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.hud-minimap-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.hud-top-center {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.hud-center-speed-card {
+  padding: 6px 16px 8px;
+  border-radius: 14px;
+  background: rgba(7, 11, 20, 0.65);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 152px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.center-speed-row {
+  justify-content: center;
+}
+
+.center-nitro-track {
+  width: 128px;
+  margin-top: 4px;
+  height: 7px;
+}
+
+.drift-badge {
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.22);
+  border: 1px solid rgba(250, 204, 21, 0.7);
+  color: #fde047;
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.turn-warning-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid #facc15;
+  color: #facc15;
+  font-size: 0.74rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.45);
+  animation: turnPulse 0.45s ease-in-out infinite alternate;
+}
+
+.turn-warning-pill.hairpin {
+  border-color: #ef4444;
+  color: #fca5a5;
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.6);
+}
+
+@keyframes turnPulse {
+  from {
+    transform: scale(0.96);
+  }
+  to {
+    transform: scale(1.04);
+  }
+}
+
+.hud-race-pos-row {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.hud-top-left {
+.hud-pos-badge {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  line-height: 1.1;
+}
+
+.hud-pos-val {
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: var(--accent-gold);
+}
+
+.hud-pos-val small {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.hud-dist-val {
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-timer-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.hud-timer-val {
+  font-size: 0.92rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #38bdf8;
+}
+
+.crash-impact-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  background: radial-gradient(circle at 50% 50%, transparent 45%, rgba(239, 68, 68, 0.55) 100%);
+}
+
+.gameover-track-sub {
+  font-size: 0.78rem;
+  color: var(--accent-cyan);
+  font-weight: 700;
+  margin-top: -12px;
+  margin-bottom: 14px;
 }
 
 .hud-action-row {
@@ -2086,7 +2263,9 @@ body.low-gfx .pedal-btn,
 body.low-gfx .steering-wheel-pad,
 body.low-gfx .garage-stats-card,
 body.low-gfx .garage-side-drawer,
-body.low-gfx .garage-car-tile {
+body.low-gfx .garage-car-tile,
+body.low-gfx .hud-minimap-box,
+body.low-gfx .hud-center-speed-card {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -2095,15 +2274,29 @@ body.low-gfx .speed-lines-overlay {
   display: none;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 760px) {
+  .hud-minimap-box {
+    width: 70px;
+    height: 70px;
+  }
+
+  .hud-center-speed-card {
+    min-width: 110px;
+    padding: 4px 10px 6px;
+  }
+
+  .center-nitro-track {
+    width: 90px;
+  }
+
   .hud-dist-panel,
   .hud-score-panel {
-    min-width: 145px;
-    padding: 7px 10px;
+    min-width: 122px;
+    padding: 6px 8px;
   }
 
   .speed-big {
-    font-size: 1.55rem;
+    font-size: 1.45rem;
   }
 
   .steer-btn {

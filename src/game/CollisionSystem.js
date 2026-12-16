@@ -1,56 +1,122 @@
 /**
- * Efficient AABB collision, coin pickup, and near-miss detection system.
+ * Spline-space AABB collision, impact severity, obstacle/oil hazard, coin pickup,
+ * and near-miss detection system.
  */
 export class CollisionSystem {
   constructor() {
-    // Player sports car hitbox (slightly inset for fair arcade feel)
-    this.playerHalfW = 0.84;
-    this.playerHalfL = 1.98;
+    this.playerHalfW = 0.86;
+    this.playerHalfL = 2.0;
   }
 
-  check(playerPos, playerSpeedKmh, trafficVehicles, coins, onCoinCollect) {
-    let crashedVehicle = null;
+  check({
+    playerS,
+    playerLat,
+    playerSpeedKmh,
+    trackSystem,
+    trafficVehicles = [],
+    obstacles = [],
+    coins = [],
+    onCoinCollect,
+  }) {
+    let trafficHit = null;
+    let obstacleHits = [];
+    let oilHit = false;
     let nearMissCount = 0;
+    let coinsPicked = 0;
 
     for (const vehicle of trafficVehicles) {
-      const vx = vehicle.mesh.position.x;
-      const vz = vehicle.mesh.position.z;
-      const vHalfW = vehicle.spec.width * 0.44;
-      const vHalfL = vehicle.spec.length * 0.46;
+      const ds = trackSystem.signedDeltaS(playerS, vehicle.trackS);
+      const dl = playerLat - vehicle.lateralOffset;
+      const absDs = Math.abs(ds);
+      const absDl = Math.abs(dl);
+      const sumW = this.playerHalfW + vehicle.spec.width * 0.44;
+      const sumL = this.playerHalfL + vehicle.spec.length * 0.46;
 
-      const dx = Math.abs(playerPos.x - vx);
-      const dz = Math.abs(playerPos.z - vz);
+      if (absDl < sumW && absDs < sumL) {
+        if (vehicle.hitCooldown <= 0) {
+          vehicle.hitCooldown = 0.55;
+          const relSpeed = Math.max(0, playerSpeedKmh - vehicle.speedKmh);
+          const isSideScrape = absDl > sumW * 0.68 && absDs < sumL * 0.85;
+          const isHeavyMass = vehicle.type === 'bus' || vehicle.type === 'truck';
 
-      if (dx < this.playerHalfW + vHalfW && dz < this.playerHalfL + vHalfL) {
-        crashedVehicle = vehicle;
+          let severity = 'medium';
+          if (isSideScrape && relSpeed < 70 && !isHeavyMass) {
+            severity = 'light';
+          } else if (relSpeed > 105 || (isHeavyMass && relSpeed > 60) || (!isSideScrape && relSpeed > 75)) {
+            severity = 'heavy';
+          }
+
+          trafficHit = {
+            vehicle,
+            severity,
+            relSpeed,
+            isSideScrape,
+            pushDir: dl >= 0 ? 1 : -1,
+          };
+        }
         break;
       }
 
-      // Near miss: close lateral pass while overtaking at decent speed
       if (
         !vehicle.nearMissAwarded &&
         playerSpeedKmh > 75 &&
-        dz < this.playerHalfL + vHalfL + 1.2 &&
-        dx < this.playerHalfW + vHalfW + 1.35 &&
-        playerPos.z <= vz + 0.5
+        absDs < sumL + 1.2 &&
+        absDl < sumW + 1.35 &&
+        ds >= -0.6
       ) {
         vehicle.nearMissAwarded = true;
         nearMissCount += 1;
       }
     }
 
-    let coinsPicked = 0;
+    for (const obs of obstacles) {
+      if (obs.knocked || obs.hitCooldown > 0) continue;
+      const ds = trackSystem.signedDeltaS(playerS, obs.s);
+      const dl = playerLat - obs.lateralOffset;
+      const absDs = Math.abs(ds);
+      const absDl = Math.abs(dl);
+      const sumW = this.playerHalfW + obs.halfW;
+      const sumL = this.playerHalfL + obs.halfL;
+
+      if (absDl < sumW && absDs < sumL) {
+        obs.hitCooldown = 0.7;
+        if (obs.type === 'oil') {
+          oilHit = true;
+        } else {
+          const isGlancing = absDl > sumW * 0.72;
+          let severity = 'light';
+          if (obs.type === 'cone') {
+            severity = 'light';
+          } else if (obs.type === 'crate') {
+            severity = playerSpeedKmh > 195 && !isGlancing ? 'medium' : 'light';
+          } else if (obs.type === 'construction') {
+            severity = playerSpeedKmh > 175 && !isGlancing ? 'heavy' : 'medium';
+          } else if (obs.type === 'roadblock') {
+            severity = playerSpeedKmh > 150 && !isGlancing ? 'heavy' : isGlancing ? 'medium' : 'medium';
+          }
+
+          obstacleHits.push({
+            obstacle: obs,
+            severity,
+            pushDir: dl >= 0 ? 1 : -1,
+          });
+        }
+      }
+    }
+
     for (const coin of coins) {
-      const dx = Math.abs(playerPos.x - coin.mesh.position.x);
-      const dz = Math.abs(playerPos.z - coin.mesh.position.z);
-      if (dx < this.playerHalfW + 0.75 && dz < this.playerHalfL + 0.8) {
+      const ds = Math.abs(trackSystem.signedDeltaS(playerS, coin.trackS));
+      const dl = Math.abs(playerLat - coin.lateralOffset);
+      if (dl < this.playerHalfW + 0.8 && ds < this.playerHalfL + 0.85) {
         onCoinCollect(coin);
         coinsPicked += 1;
       }
     }
 
     return {
-      crashed: crashedVehicle !== null,
+      trafficHit,
+      obstacleHits,
+      oilHit,
       nearMissCount,
       coinsPicked,
     };

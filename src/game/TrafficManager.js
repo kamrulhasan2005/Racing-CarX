@@ -1,10 +1,4 @@
 import * as THREE from 'three';
-import { ROAD_CONFIG } from './RoadManager';
-
-const LANE_CENTERS = Array.from({ length: ROAD_CONFIG.laneCount }, (_, i) => {
-  const half = ROAD_CONFIG.roadWidth / 2;
-  return -half + ROAD_CONFIG.laneWidth * (i + 0.5);
-});
 
 const CAR_COLORS = ['#2563eb', '#e2e8f0', '#f97316', '#10b981', '#8b5cf6', '#475569'];
 
@@ -17,8 +11,11 @@ const VEHICLE_SPECS = {
   police: { width: 1.9, height: 1.48, length: 4.3, minSpeed: 78, maxSpeed: 112 },
 };
 
+const LANE_NORM_OFFSETS = [-0.66, -0.22, 0.22, 0.66];
+
 /**
- * Pooled 3D AI Traffic Manager supporting cars, taxis, vans, buses, trucks, and police cruisers.
+ * Pooled 3D AI Traffic Manager driving along curved 3D TrackSystem splines
+ * (cars, taxis, vans, buses, heavy trucks, and police cruisers).
  */
 export class TrafficManager {
   constructor(scene) {
@@ -27,6 +24,7 @@ export class TrafficManager {
     this.poolSize = 18;
     this.spawnTimer = 0;
     this.policeFlashTime = 0;
+    this._tmpQuat = new THREE.Quaternion();
 
     this.initSharedMaterials();
     this.initPool();
@@ -39,7 +37,6 @@ export class TrafficManager {
       metalness: 0.85,
       roughness: 0.15,
     });
-    this.headLightMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
     this.tailLightMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
     this.trimMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 });
     this.taxiSignMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
@@ -94,15 +91,15 @@ export class TrafficManager {
       windows.position.set(0, 1.28, -0.35);
       group.add(windows);
     } else {
-      // Sedan, Taxi, Police
       const base = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.56, 4.15), bodyMat);
       base.position.y = 0.54;
       base.castShadow = true;
       group.add(base);
 
-      const cabinColorMat = type === 'police'
-        ? new THREE.MeshStandardMaterial({ color: '#f8fafc', metalness: 0.5, roughness: 0.3 })
-        : bodyMat;
+      const cabinColorMat =
+        type === 'police'
+          ? new THREE.MeshStandardMaterial({ color: '#f8fafc', metalness: 0.5, roughness: 0.3 })
+          : bodyMat;
 
       const roof = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.44, 1.9), cabinColorMat);
       roof.position.set(0, 1.02, 0.1);
@@ -126,17 +123,14 @@ export class TrafficManager {
 
         const redBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.22), this.policeRedMat);
         redBeacon.position.set(-0.24, 1.33, 0.05);
-        redBeacon.name = 'policeRed';
         group.add(redBeacon);
 
         const blueBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.22), this.policeBlueMat);
         blueBeacon.position.set(0.24, 1.33, 0.05);
-        blueBeacon.name = 'policeBlue';
         group.add(blueBeacon);
       }
     }
 
-    // Taillights (visible on rear +Z facing the player)
     const rearZ = spec.length * 0.49;
     const halfW = spec.width * 0.34;
     for (const side of [-1, 1]) {
@@ -145,8 +139,7 @@ export class TrafficManager {
       group.add(tail);
     }
 
-    // Simple 4 wheels
-    const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14);
+    const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12);
     wheelGeo.rotateZ(Math.PI / 2);
     const wheelZ = spec.length * 0.31;
     const wheelX = spec.width * 0.48;
@@ -165,7 +158,7 @@ export class TrafficManager {
   }
 
   initPool() {
-    const types = ['car', 'car', 'car', 'taxi', 'taxi', 'van', 'bus', 'truck', 'police'];
+    const types = ['car', 'car', 'truck', 'taxi', 'van', 'bus', 'truck', 'police', 'car'];
     for (let i = 0; i < this.poolSize; i += 1) {
       const type = types[i % types.length];
       let color = CAR_COLORS[i % CAR_COLORS.length];
@@ -185,8 +178,11 @@ export class TrafficManager {
         mesh,
         active: false,
         laneIndex: 0,
+        trackS: 0,
+        lateralOffset: 0,
         speedKmh: 75,
         nearMissAwarded: false,
+        hitCooldown: 0,
       });
     }
   }
@@ -197,6 +193,7 @@ export class TrafficManager {
       item.active = false;
       item.mesh.visible = false;
       item.nearMissAwarded = false;
+      item.hitCooldown = 0;
     }
   }
 
@@ -204,36 +201,31 @@ export class TrafficManager {
     return this.pool.filter((v) => v.active);
   }
 
-  spawnVehicle(playerZ, distanceMeters) {
+  spawnVehicle(playerS, distanceMeters, trackSystem) {
     const available = this.pool.filter((v) => !v.active);
-    if (available.length === 0) return;
+    if (available.length === 0 || !trackSystem) return;
 
     const vehicle = available[Math.floor(Math.random() * available.length)];
-    const spawnZ = playerZ - (145 + Math.random() * 95);
+    const spawnS = trackSystem.wrapS(playerS + 145 + Math.random() * 95);
 
-    // Pick a lane that isn't crowded near spawnZ and never blocks all 4 lanes simultaneously
     const candidateLanes = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
     let chosenLane = -1;
 
-    // Count how many lanes already have a car near this Z band
     const bandOccupiedLanes = new Set();
     for (const other of this.pool) {
       if (!other.active) continue;
-      if (Math.abs(other.mesh.position.z - spawnZ) < 28) {
+      if (Math.abs(trackSystem.signedDeltaS(other.trackS, spawnS)) < 28) {
         bandOccupiedLanes.add(other.laneIndex);
       }
     }
-    if (bandOccupiedLanes.size >= ROAD_CONFIG.laneCount - 1) {
-      // Keep at least 1 lane guaranteed open
-      return;
-    }
+    if (bandOccupiedLanes.size >= 3) return;
 
     for (const laneIdx of candidateLanes) {
       const hasOverlap = this.pool.some(
         (other) =>
           other.active &&
           other.laneIndex === laneIdx &&
-          Math.abs(other.mesh.position.z - spawnZ) < 34
+          Math.abs(trackSystem.signedDeltaS(other.trackS, spawnS)) < 34
       );
       if (!hasOverlap) {
         chosenLane = laneIdx;
@@ -247,52 +239,69 @@ export class TrafficManager {
     const difficultyBoost = Math.min(distanceMeters / 6000, 1) * 14;
     vehicle.speedKmh = vehicle.spec.minSpeed + Math.random() * speedRange + difficultyBoost;
     vehicle.laneIndex = chosenLane;
+    vehicle.trackS = spawnS;
+    const frame = trackSystem.sampleAt(spawnS);
+    vehicle.lateralOffset = LANE_NORM_OFFSETS[chosenLane] * Math.max(3.6, frame.halfWidth - 1.35);
     vehicle.nearMissAwarded = false;
+    vehicle.hitCooldown = 0;
     vehicle.active = true;
 
-    vehicle.mesh.position.set(LANE_CENTERS[chosenLane], 0, spawnZ);
+    trackSystem.getWorldTransform(
+      vehicle.trackS,
+      vehicle.lateralOffset,
+      0,
+      vehicle.mesh.position,
+      this._tmpQuat
+    );
+    vehicle.mesh.quaternion.copy(this._tmpQuat);
     vehicle.mesh.visible = true;
   }
 
-  update(playerZ, distanceMeters, dt, { spawnIntervalScale = 1, maxActive = 16 } = {}) {
-    // Difficulty increases spawn rate smoothly with distance
-    const difficultyRatio = Math.min(distanceMeters / 5000, 1);
-    const spawnInterval = (0.92 - difficultyRatio * 0.42) * spawnIntervalScale;
+  update(playerS, distanceMeters, dt, trackSystem, { spawnIntervalScale = 1, maxActive = 14 } = {}) {
+    if (!trackSystem) return;
 
+    const difficultyRatio = Math.min(distanceMeters / 5000, 1);
+    const spawnInterval = (0.95 - difficultyRatio * 0.42) * spawnIntervalScale;
     const activeCount = this.pool.reduce((acc, v) => acc + (v.active ? 1 : 0), 0);
 
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       if (activeCount < maxActive) {
-        this.spawnVehicle(playerZ, distanceMeters);
+        this.spawnVehicle(playerS, distanceMeters, trackSystem);
       }
       this.spawnTimer = spawnInterval * (0.75 + Math.random() * 0.5);
     }
 
-    // Flash police lightbars
     this.policeFlashTime += dt;
     const flashOn = Math.floor(this.policeFlashTime * 8) % 2 === 0;
     this.policeRedMat.color.setHex(flashOn ? 0xff2222 : 0x450a0a);
     this.policeBlueMat.color.setHex(flashOn ? 0x172554 : 0x3b82f6);
 
-    // Move active traffic vehicles forward along -Z and keep safe spacing in same lane
     for (const item of this.pool) {
       if (!item.active) continue;
+      if (item.hitCooldown > 0) item.hitCooldown = Math.max(0, item.hitCooldown - dt);
 
       let effectiveSpeed = item.speedKmh;
       for (const other of this.pool) {
         if (!other.active || other === item || other.laneIndex !== item.laneIndex) continue;
-        const gap = item.mesh.position.z - other.mesh.position.z;
+        const gap = trackSystem.signedDeltaS(item.trackS, other.trackS);
         if (gap > 0 && gap < 18) {
           effectiveSpeed = Math.min(effectiveSpeed, other.speedKmh * 0.95);
         }
       }
 
       const step = (effectiveSpeed / 3.6) * dt;
-      item.mesh.position.z -= step;
+      item.trackS = trackSystem.wrapS(item.trackS + step);
+      const fr = trackSystem.sampleAt(item.trackS);
+      const targetLat = LANE_NORM_OFFSETS[item.laneIndex] * Math.max(3.6, fr.halfWidth - 1.35);
+      item.lateralOffset += (targetLat - item.lateralOffset) * (1 - Math.exp(-5 * dt));
 
-      // Recycle once safely behind camera or way too far ahead
-      if (item.mesh.position.z > playerZ + 28 || item.mesh.position.z < playerZ - 320) {
+      trackSystem.getWorldTransform(item.trackS, item.lateralOffset, 0, item.mesh.position, this._tmpQuat);
+      item.mesh.quaternion.copy(this._tmpQuat);
+
+      // Recycle if behind camera or far ahead
+      const relS = trackSystem.signedDeltaS(playerS, item.trackS);
+      if (relS < -28 || relS > 300) {
         item.active = false;
         item.mesh.visible = false;
       }

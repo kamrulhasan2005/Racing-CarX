@@ -1,22 +1,19 @@
 import * as THREE from 'three';
-import { ROAD_CONFIG } from './RoadManager';
 
-const LANE_CENTERS = Array.from({ length: ROAD_CONFIG.laneCount }, (_, i) => {
-  const half = ROAD_CONFIG.roadWidth / 2;
-  return -half + ROAD_CONFIG.laneWidth * (i + 0.5);
-});
+const LANE_NORM_OFFSETS = [-0.66, -0.22, 0.22, 0.66];
 
 /**
- * Pooled collectible 3D gold coins spawned along clear highway lanes.
+ * Pooled collectible 3D gold coins spawned along curved 3D circuit lines.
  */
 export class CoinManager {
   constructor(scene) {
     this.scene = scene;
     this.pool = [];
-    this.poolSize = 20;
+    this.poolSize = 24;
     this.spawnTimer = 0.8;
+    this._tmpQuat = new THREE.Quaternion();
 
-    this.coinGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.14, 18);
+    this.coinGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.14, 16);
     this.coinGeo.rotateX(Math.PI / 2);
     this.coinMat = new THREE.MeshStandardMaterial({
       color: '#facc15',
@@ -31,7 +28,7 @@ export class CoinManager {
       mesh.visible = false;
       mesh.castShadow = true;
       this.scene.add(mesh);
-      this.pool.push({ mesh, active: false });
+      this.pool.push({ mesh, active: false, trackS: 0, lateralOffset: 0, spinAngle: 0 });
     }
   }
 
@@ -43,14 +40,13 @@ export class CoinManager {
     }
   }
 
-  spawnLine(playerZ, trafficVehicles) {
-    const laneIdx = Math.floor(Math.random() * ROAD_CONFIG.laneCount);
-    const laneX = LANE_CENTERS[laneIdx];
-    const startZ = playerZ - (110 + Math.random() * 60);
+  spawnLine(playerS, trafficVehicles, trackSystem) {
+    if (!trackSystem) return;
+    const laneIdx = Math.floor(Math.random() * 4);
+    const startS = trackSystem.wrapS(playerS + 105 + Math.random() * 65);
 
-    // Avoid spawning inside a traffic vehicle
     const blocked = trafficVehicles.some(
-      (v) => v.laneIndex === laneIdx && Math.abs(v.mesh.position.z - startZ) < 20
+      (v) => v.laneIndex === laneIdx && Math.abs(trackSystem.signedDeltaS(v.trackS, startS)) < 20
     );
     if (blocked) return;
 
@@ -58,10 +54,20 @@ export class CoinManager {
     let spawned = 0;
     for (const coin of this.pool) {
       if (coin.active) continue;
+      const coinS = trackSystem.wrapS(startS + spawned * 6.5);
+      const fr = trackSystem.sampleAt(coinS);
+      const lat = LANE_NORM_OFFSETS[laneIdx] * Math.max(3.4, fr.halfWidth - 1.4);
+
       coin.active = true;
-      coin.mesh.position.set(laneX, 0.75, startZ - spawned * 6.5);
-      coin.mesh.rotation.y = spawned * 0.4;
+      coin.trackS = coinS;
+      coin.lateralOffset = lat;
+      coin.spinAngle = spawned * 0.4;
+
+      trackSystem.getWorldTransform(coinS, lat, coin.spinAngle, coin.mesh.position, this._tmpQuat);
+      coin.mesh.position.addScaledVector(fr.up, 0.78);
+      coin.mesh.quaternion.copy(this._tmpQuat);
       coin.mesh.visible = true;
+
       spawned += 1;
       if (spawned >= count) break;
     }
@@ -76,18 +82,28 @@ export class CoinManager {
     coin.mesh.visible = false;
   }
 
-  update(playerZ, trafficVehicles, dt) {
+  update(playerS, trafficVehicles, dt, trackSystem) {
+    if (!trackSystem) return;
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      this.spawnLine(playerZ, trafficVehicles);
-      this.spawnTimer = 2.1 + Math.random() * 1.4;
+      this.spawnLine(playerS, trafficVehicles, trackSystem);
+      this.spawnTimer = 1.9 + Math.random() * 1.4;
     }
 
     for (const coin of this.pool) {
       if (!coin.active) continue;
-      coin.mesh.rotation.y += dt * 3.4;
+      coin.spinAngle += dt * 3.4;
+      const fr = trackSystem.getWorldTransform(
+        coin.trackS,
+        coin.lateralOffset,
+        coin.spinAngle,
+        coin.mesh.position,
+        this._tmpQuat
+      );
+      coin.mesh.position.addScaledVector(fr.up, 0.78);
+      coin.mesh.quaternion.copy(this._tmpQuat);
 
-      if (coin.mesh.position.z > playerZ + 14) {
+      if (trackSystem.signedDeltaS(playerS, coin.trackS) < -14) {
         coin.active = false;
         coin.mesh.visible = false;
       }

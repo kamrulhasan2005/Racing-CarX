@@ -1,33 +1,39 @@
 export const ENVIRONMENTS = [
   {
+    id: 'coastal',
+    name: 'Coastal Highway',
+    subtitle: 'Winding Cliffs, Lighthouse, Tunnel & Ocean',
+    icon: '🌴',
+  },
+  {
     id: 'city',
-    name: 'Modern City',
-    subtitle: 'Skyscrapers, Crosswalks & Traffic Signals',
+    name: 'City Circuit',
+    subtitle: 'Urban Hairpins, Skyscrapers & Underpass',
     icon: '🏙️',
   },
   {
+    id: 'mountain',
+    name: 'Mountain Track',
+    subtitle: 'Alpine Switchbacks, Climbs & Rock Tunnels',
+    icon: '⛰️',
+  },
+  {
     id: 'countryside',
-    name: 'Countryside',
-    subtitle: 'Green Fields, Farms & Train Overpass',
+    name: 'Countryside Track',
+    subtitle: 'Rolling Hills, S-Curves & River Bridge',
     icon: '🌾',
+  },
+  {
+    id: 'circuit',
+    name: 'Pro GP Circuit',
+    subtitle: 'Banked Parabolas, Curbs & Grandstands',
+    icon: '🏎️',
   },
   {
     id: 'bridge',
     name: 'Suspension Bridge',
-    subtitle: 'Steel Towers, Cables & Open Water',
+    subtitle: 'Steel Towers, Cables & Harbor Curves',
     icon: '🌉',
-  },
-  {
-    id: 'coastal',
-    name: 'Coastal Highway',
-    subtitle: 'Ocean Shore, Palms & Cliffside',
-    icon: '🌴',
-  },
-  {
-    id: 'mountain',
-    name: 'Mountain Highway',
-    subtitle: 'Rocky Peaks & Illuminated Tunnels',
-    icon: '⛰️',
   },
 ];
 
@@ -60,6 +66,10 @@ const ATMOSPHERE_PRESETS = {
   mountain: {
     day: { sky: '#93c5fd', fog: '#dbeafe', ambient: '#e2e8f0', ambientInt: 0.66, hemiSky: '#bfdbfe', hemiGround: '#334155', sunColor: '#fff7ed', sunInt: 2.35, lampGlow: '#fef08a' },
     evening: { sky: '#0f172a', fog: '#334155', ambient: '#94a3b8', ambientInt: 0.38, hemiSky: '#f59e0b', hemiGround: '#020617', sunColor: '#f59e0b', sunInt: 1.25, lampGlow: '#fde047' },
+  },
+  circuit: {
+    day: { sky: '#60a5fa', fog: '#dbeafe', ambient: '#e2e8f0', ambientInt: 0.68, hemiSky: '#93c5fd', hemiGround: '#1e293b', sunColor: '#fffbeb', sunInt: 2.45, lampGlow: '#fef08a' },
+    evening: { sky: '#090d1f', fog: '#312e81', ambient: '#cbd5e1', ambientInt: 0.45, hemiSky: '#38bdf8', hemiGround: '#0f172a', sunColor: '#f472b6', sunInt: 1.4, lampGlow: '#fde047' },
   },
 };
 

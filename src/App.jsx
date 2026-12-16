@@ -10,6 +10,7 @@ import { SettingsModal } from './menus/SettingsModal';
 import { MissionsModal } from './missions/MissionsModal';
 import { GarageView } from './garage/GarageView';
 import { getCarById } from './garage/carCatalog';
+import { ENVIRONMENTS } from './game/EnvironmentManager';
 import {
   isMobileOrTouchDevice,
   isPortraitViewport,
@@ -66,7 +67,18 @@ export default function App() {
     isPaused: false,
     isGameOver: false,
     runResultType: 'crash',
-    racePos: 8,
+    racePos: 6,
+    currentLap: 1,
+    totalLaps: 2,
+    elapsedMs: 0,
+    bestLapSeconds: null,
+    trackLength: 1800,
+    trackName: 'Winding Coastal Highway',
+    turnWarning: null,
+    minimap: null,
+    crashFlash: false,
+    isDrifting: false,
+    damageLevel: 0,
     countdownText: null,
     cameraMode: 'Chase',
     tiltAxis: 0,
@@ -310,6 +322,20 @@ export default function App() {
     }
   }, []);
 
+  const handleNextRace = useCallback(() => {
+    const idx = ENVIRONMENTS.findIndex((e) => e.id === saveData.selectedEnvironmentId);
+    const nextEnv = ENVIRONMENTS[(idx + 1) % ENVIRONMENTS.length];
+    setSaveData((prev) => {
+      const updated = { ...prev, selectedEnvironmentId: nextEnv.id };
+      persistSaveData(updated);
+      return updated;
+    });
+    if (engineRef.current) {
+      engineRef.current.setEnvironment(nextEnv.id, saveData.selectedTimeOfDay);
+      engineRef.current.restartRun();
+    }
+  }, [saveData.selectedEnvironmentId, saveData.selectedTimeOfDay]);
+
   const handleFinishFreeDrive = useCallback(() => {
     if (engineRef.current) {
       engineRef.current.finishFreeDrive();
@@ -520,6 +546,7 @@ export default function App() {
           stats={stats}
           lastXpEarned={lastXpEarned}
           onRetry={handleRestart}
+          onNextRace={handleNextRace}
           onOpenGarage={() => handleOpenGarage('overview')}
           onMainMenu={handleReturnToMenu}
         />

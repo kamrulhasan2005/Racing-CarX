@@ -192,7 +192,7 @@ export class AudioManager {
     return { gear, rpmNorm };
   }
 
-  updateDrivingAudio({ active, speedKmh, isNitroActive, isBraking }) {
+  updateDrivingAudio({ active, speedKmh, isNitroActive, isBraking, isDrifting = false }) {
     if (!this.isInitialized || !this.ctx) return;
     const now = this.ctx.currentTime;
 
@@ -231,7 +231,8 @@ export class AudioManager {
     this.rumbleGain.gain.setTargetAtTime(0.08 + rpmNorm * 0.09, now, 0.06);
 
     this.nitroGain.gain.setTargetAtTime(isNitroActive ? 0.15 : 0, now, 0.05);
-    this.brakeGain.gain.setTargetAtTime(isBraking && speedKmh > 55 ? 0.09 : 0, now, 0.05);
+    const tireSkid = (isBraking && speedKmh > 55) || (isDrifting && speedKmh > 80);
+    this.brakeGain.gain.setTargetAtTime(tireSkid ? 0.095 : 0, now, 0.05);
   }
 
   playTone(freqStart, freqEnd, duration, type = 'sine', volume = 0.24) {
@@ -276,25 +277,52 @@ export class AudioManager {
     this.playTone(520, 780, 0.12, 'sine', 0.2);
   }
 
-  playCrash() {
+  playCheckpoint() {
+    this.playTone(660, 990, 0.14, 'triangle', 0.2);
+  }
+
+  playLap() {
+    if (!this.enabled || !this.isInitialized || !this.ctx) return;
+    [587.33, 739.99, 880].forEach((f, idx) => {
+      setTimeout(() => this.playTone(f, f * 1.02, 0.15, 'triangle', 0.22), idx * 70);
+    });
+  }
+
+  playTakedown() {
+    this.playImpact('medium');
+    setTimeout(() => this.playTone(720, 1080, 0.16, 'triangle', 0.22), 70);
+  }
+
+  playImpact(severity = 'medium') {
     if (!this.enabled || !this.isInitialized || !this.ctx || !this.noiseBuffer) return;
-    this.playTone(110, 30, 0.36, 'sine', 0.4);
+    if (severity === 'light') {
+      this.playTone(185, 85, 0.11, 'triangle', 0.2);
+      return;
+    }
+
+    const vol = severity === 'heavy' ? 0.48 : 0.3;
+    const dur = severity === 'heavy' ? 0.4 : 0.24;
+    this.playTone(severity === 'heavy' ? 115 : 140, 32, dur, 'sine', vol);
 
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 480;
+    filter.frequency.value = severity === 'heavy' ? 620 : 450;
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.45, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.masterGain);
     src.start(now);
-    src.stop(now + 0.38);
+    src.stop(now + dur);
+  }
+
+  playCrash() {
+    this.playImpact('heavy');
   }
 
   playVictory() {

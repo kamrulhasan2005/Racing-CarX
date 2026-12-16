@@ -1,13 +1,14 @@
 export const GAME_MODES = [
   {
     id: 'race',
-    name: 'Championship Race',
+    name: 'Circuit Championship',
     shortName: 'Race',
     icon: '🏁',
-    desc: 'Race 7 AI rivals to the 3.00 km finish line!',
-    targetDistanceMeters: 3000,
-    rewardCoins: 800,
-    rewardXp: 250,
+    desc: '6-car multi-lap circuit race against 5 AI rivals!',
+    targetLaps: 2,
+    targetDistanceMeters: 3400,
+    rewardCoins: 850,
+    rewardXp: 260,
   },
   {
     id: 'endless',
