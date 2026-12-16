@@ -16,12 +16,11 @@ const TRACK_BLUEPRINTS = {
   coastal: {
     name: 'Metropolis Bay Overpass',
     laps: 2,
-    gapFracs: [0.16],
+    gapFracs: [0.18],
     points: [
-      { x: 0, y: 0, z: 165, hw: 9.0 },
-      { x: 0, y: 0, z: 95, hw: 9.0 },
-      { x: 0, y: 0, z: 0, hw: 9.0 },
-      { x: 0, y: 1.5, z: -135, hw: 8.8 },
+      { x: 0, y: 0, z: 100, hw: 9.0 },
+      { x: 0, y: 0, z: 10, hw: 9.0 },
+      { x: 0, y: 1.0, z: -135, hw: 8.8 },
       // Elevated coastal suspension bridge (with jump gap)
       { x: 38, y: 11.5, z: -265, hw: 8.0, zone: 'bridge' },
       { x: 140, y: 13.0, z: -375, hw: 8.0, zone: 'bridge' },
@@ -42,16 +41,18 @@ const TRACK_BLUEPRINTS = {
       { x: 245, y: 14.5, z: -10, hw: 8.2, zone: 'bridge' },
       { x: 155, y: 14.5, z: -10, hw: 8.2, zone: 'bridge' },
       { x: 55, y: 14.5, z: -5, hw: 8.2, zone: 'overpass' },
-      // Keep full >=13.5m height past x=0, then descend west of highway!
+      // Keep full >=13.5m height past x=0, then descend west & line up onto straight!
       { x: -35, y: 13.8, z: 22, hw: 8.2, zone: 'overpass' },
-      { x: -108, y: 6.5, z: 92, hw: 8.6 },
-      { x: -82, y: 0.5, z: 185, hw: 9.0 },
+      { x: -115, y: 5.5, z: 115, hw: 8.6 },
+      { x: -85, y: 0.5, z: 245, hw: 8.8 },
+      { x: 0, y: 0, z: 265, hw: 9.0 },
+      { x: 0, y: 0, z: 185, hw: 9.0 },
     ],
     branch: {
       id: 'upper_branch',
       label: 'Skyline Upper Flyover',
-      splitFrac: 0.57,
-      mergeFrac: 0.75,
+      splitFrac: 0.55,
+      mergeFrac: 0.72,
       midPoints: [
         { x: 265, y: 14.5, z: 285, hw: 7.6, zone: 'overpass' },
         { x: 395, y: 15.0, z: 255, hw: 7.6, zone: 'bridge' },
@@ -63,11 +64,10 @@ const TRACK_BLUEPRINTS = {
   city: {
     name: 'Skyway Double-Deck Circuit',
     laps: 2,
-    gapFracs: [0.18],
+    gapFracs: [0.19],
     points: [
-      { x: 0, y: 0, z: 165, hw: 9.2 },
-      { x: 0, y: 0, z: 95, hw: 9.2 },
-      { x: 0, y: 0, z: 0, hw: 9.2 },
+      { x: 0, y: 0, z: 100, hw: 9.2 },
+      { x: 0, y: 0, z: 10, hw: 9.2 },
       { x: 0, y: 1.0, z: -140, hw: 9.0 },
       // Urban sky-bridge above buildings (with jump gap)
       { x: 48, y: 12.0, z: -265, hw: 8.2, zone: 'bridge' },
@@ -87,14 +87,16 @@ const TRACK_BLUEPRINTS = {
       { x: 175, y: 14.5, z: 25, hw: 8.2, zone: 'bridge' },
       { x: 65, y: 14.5, z: 25, hw: 8.2, zone: 'overpass' },
       { x: -35, y: 13.5, z: 45, hw: 8.4, zone: 'overpass' },
-      { x: -112, y: 6.5, z: 110, hw: 8.8 },
-      { x: -85, y: 0.5, z: 195, hw: 9.2 },
+      { x: -115, y: 5.5, z: 130, hw: 8.8 },
+      { x: -85, y: 0.5, z: 255, hw: 9.0 },
+      { x: 0, y: 0, z: 265, hw: 9.2 },
+      { x: 0, y: 0, z: 185, hw: 9.2 },
     ],
     branch: {
       id: 'upper_branch',
       label: 'Midtown Express Viaduct',
-      splitFrac: 0.56,
-      mergeFrac: 0.74,
+      splitFrac: 0.54,
+      mergeFrac: 0.71,
       midPoints: [
         { x: 255, y: 14.0, z: 260, hw: 7.6, zone: 'overpass' },
         { x: 385, y: 14.8, z: 240, hw: 7.6, zone: 'bridge' },
@@ -106,12 +108,11 @@ const TRACK_BLUEPRINTS = {
   mountain: {
     name: 'Alpine Canyon Flyover',
     laps: 2,
-    gapFracs: [0.19],
+    gapFracs: [0.20],
     points: [
-      { x: 0, y: 0, z: 165, hw: 8.8 },
-      { x: 0, y: 0, z: 95, hw: 8.8 },
-      { x: 0, y: 0, z: 0, hw: 8.8 },
-      { x: 0, y: 4.5, z: -135, hw: 8.6 },
+      { x: 0, y: 0, z: 100, hw: 8.8 },
+      { x: 0, y: 0, z: 10, hw: 8.8 },
+      { x: 0, y: 3.5, z: -135, hw: 8.6 },
       // Canyon bridge ascent (with gap)
       { x: 35, y: 15.0, z: -265, hw: 7.8, zone: 'bridge' },
       { x: 145, y: 21.0, z: -365, hw: 7.8, zone: 'bridge' },
@@ -130,14 +131,16 @@ const TRACK_BLUEPRINTS = {
       { x: 175, y: 18.0, z: -10, hw: 8.0, zone: 'bridge' },
       { x: 55, y: 16.5, z: -5, hw: 8.0, zone: 'overpass' },
       { x: -35, y: 15.0, z: 20, hw: 8.2, zone: 'overpass' },
-      { x: -110, y: 7.0, z: 95, hw: 8.4 },
-      { x: -82, y: 1.0, z: 185, hw: 8.8 },
+      { x: -115, y: 6.0, z: 120, hw: 8.4 },
+      { x: -85, y: 0.5, z: 250, hw: 8.6 },
+      { x: 0, y: 0, z: 265, hw: 8.8 },
+      { x: 0, y: 0, z: 185, hw: 8.8 },
     ],
     branch: {
       id: 'upper_branch',
       label: 'Cliffside Ridge Platform',
-      splitFrac: 0.55,
-      mergeFrac: 0.75,
+      splitFrac: 0.53,
+      mergeFrac: 0.72,
       midPoints: [
         { x: 265, y: 16.5, z: 245, hw: 7.4, zone: 'overpass' },
         { x: 385, y: 17.8, z: 225, hw: 7.4, zone: 'bridge' },
@@ -149,12 +152,11 @@ const TRACK_BLUEPRINTS = {
   countryside: {
     name: 'Valley Viaduct Circuit',
     laps: 2,
-    gapFracs: [0.17],
+    gapFracs: [0.18],
     points: [
-      { x: 0, y: 0, z: 165, hw: 9.0 },
-      { x: 0, y: 0, z: 95, hw: 9.0 },
-      { x: 0, y: 0, z: 0, hw: 9.0 },
-      { x: 0, y: 1.5, z: -135, hw: 8.8 },
+      { x: 0, y: 0, z: 100, hw: 9.0 },
+      { x: 0, y: 0, z: 10, hw: 9.0 },
+      { x: 0, y: 1.0, z: -135, hw: 8.8 },
       // River valley bridge (with gap)
       { x: 40, y: 10.5, z: -265, hw: 7.8, zone: 'bridge' },
       { x: 150, y: 11.5, z: -365, hw: 7.8, zone: 'bridge' },
@@ -173,14 +175,16 @@ const TRACK_BLUEPRINTS = {
       { x: 170, y: 14.0, z: 0, hw: 8.2, zone: 'bridge' },
       { x: 55, y: 14.0, z: 10, hw: 8.2, zone: 'overpass' },
       { x: -35, y: 13.5, z: 32, hw: 8.2, zone: 'overpass' },
-      { x: -108, y: 6.0, z: 98, hw: 8.6 },
-      { x: -82, y: 0.5, z: 185, hw: 9.0 },
+      { x: -115, y: 5.5, z: 120, hw: 8.6 },
+      { x: -85, y: 0.5, z: 250, hw: 8.8 },
+      { x: 0, y: 0, z: 265, hw: 9.0 },
+      { x: 0, y: 0, z: 185, hw: 9.0 },
     ],
     branch: {
       id: 'upper_branch',
       label: 'Hilltop Stone Viaduct',
-      splitFrac: 0.56,
-      mergeFrac: 0.75,
+      splitFrac: 0.54,
+      mergeFrac: 0.72,
       midPoints: [
         { x: 260, y: 14.0, z: 250, hw: 7.4, zone: 'overpass' },
         { x: 385, y: 14.8, z: 240, hw: 7.4, zone: 'bridge' },
@@ -192,11 +196,10 @@ const TRACK_BLUEPRINTS = {
   circuit: {
     name: 'Apex Multi-Tier GP',
     laps: 2,
-    gapFracs: [0.18],
+    gapFracs: [0.19],
     points: [
-      { x: 0, y: 0, z: 165, hw: 9.4 },
-      { x: 0, y: 0, z: 95, hw: 9.4 },
-      { x: 0, y: 0, z: 0, hw: 9.4 },
+      { x: 0, y: 0, z: 100, hw: 9.4 },
+      { x: 0, y: 0, z: 10, hw: 9.4 },
       { x: 0, y: 0.5, z: -155, hw: 9.2 },
       // High-speed banked sky-deck bridge (with jump gap)
       { x: 48, y: 11.5, z: -280, hw: 8.4, zone: 'bridge' },
@@ -216,14 +219,16 @@ const TRACK_BLUEPRINTS = {
       { x: 175, y: 14.5, z: 10, hw: 8.2, zone: 'bridge' },
       { x: 55, y: 14.5, z: 15, hw: 8.4, zone: 'overpass' },
       { x: -35, y: 13.5, z: 35, hw: 8.4, zone: 'overpass' },
-      { x: -112, y: 6.0, z: 105, hw: 8.8 },
-      { x: -85, y: 0.5, z: 190, hw: 9.2 },
+      { x: -115, y: 5.5, z: 125, hw: 8.8 },
+      { x: -85, y: 0.5, z: 255, hw: 9.0 },
+      { x: 0, y: 0, z: 265, hw: 9.4 },
+      { x: 0, y: 0, z: 185, hw: 9.4 },
     ],
     branch: {
       id: 'upper_branch',
       label: 'GP Upper Sky-Deck',
-      splitFrac: 0.55,
-      mergeFrac: 0.75,
+      splitFrac: 0.53,
+      mergeFrac: 0.72,
       midPoints: [
         { x: 265, y: 14.5, z: 260, hw: 7.6, zone: 'overpass' },
         { x: 385, y: 15.2, z: 250, hw: 7.6, zone: 'bridge' },
@@ -235,12 +240,11 @@ const TRACK_BLUEPRINTS = {
   bridge: {
     name: 'Grand Harbor Double-Deck',
     laps: 2,
-    gapFracs: [0.17],
+    gapFracs: [0.18],
     points: [
-      { x: 0, y: 4.0, z: 165, hw: 9.0, zone: 'bridge' },
-      { x: 0, y: 4.0, z: 95, hw: 9.0, zone: 'bridge' },
-      { x: 0, y: 4.0, z: 0, hw: 9.0, zone: 'bridge' },
-      { x: 0, y: 6.5, z: -145, hw: 8.8, zone: 'bridge' },
+      { x: 0, y: 4.0, z: 100, hw: 9.0, zone: 'bridge' },
+      { x: 0, y: 4.0, z: 10, hw: 9.0, zone: 'bridge' },
+      { x: 0, y: 5.5, z: -145, hw: 8.8, zone: 'bridge' },
       // Upper suspension span (with gap)
       { x: 45, y: 14.0, z: -275, hw: 8.0, zone: 'bridge' },
       { x: 165, y: 15.5, z: -355, hw: 8.0, zone: 'bridge' },
@@ -257,14 +261,16 @@ const TRACK_BLUEPRINTS = {
       { x: 165, y: 16.0, z: -5, hw: 8.0, zone: 'bridge' },
       { x: 55, y: 16.0, z: 10, hw: 8.0, zone: 'bridge' },
       { x: -35, y: 15.8, z: 45, hw: 8.2, zone: 'bridge' },
-      { x: -115, y: 9.5, z: 120, hw: 8.4, zone: 'bridge' },
-      { x: -85, y: 4.5, z: 195, hw: 8.8, zone: 'bridge' },
+      { x: -115, y: 8.5, z: 135, hw: 8.4, zone: 'bridge' },
+      { x: -85, y: 4.5, z: 255, hw: 8.8, zone: 'bridge' },
+      { x: 0, y: 4.0, z: 265, hw: 9.0, zone: 'bridge' },
+      { x: 0, y: 4.0, z: 185, hw: 9.0, zone: 'bridge' },
     ],
     branch: {
       id: 'upper_branch',
       label: 'Upper Suspension Span',
-      splitFrac: 0.55,
-      mergeFrac: 0.75,
+      splitFrac: 0.53,
+      mergeFrac: 0.72,
       midPoints: [
         { x: 265, y: 15.5, z: 255, hw: 7.4, zone: 'bridge' },
         { x: 385, y: 16.5, z: 240, hw: 7.4, zone: 'bridge' },
@@ -325,7 +331,7 @@ export class TrackSystem {
       0.5
     );
 
-    const denseCount = sampleCount * 4;
+    const denseCount = sampleCount * 8;
     const densePts = curve.getPoints(denseCount);
     const cumLen = new Float64Array(denseCount + 1);
     cumLen[0] = 0;
@@ -347,8 +353,11 @@ export class TrackSystem {
       const alpha = (targetS - cumLen[denseIdx]) / segSpan;
       const u = THREE.MathUtils.clamp((denseIdx + alpha) / denseCount, 0, 1);
 
-      const center = curve.getPoint(u);
-      const tangent = curve.getTangent(u).normalize();
+      // Interpolate exact arc-length point along densePts so s matches 3D distance 1:1 (zero speed pinches!)
+      const center = densePts[denseIdx].clone().lerp(densePts[Math.min(denseCount, denseIdx + 1)], alpha);
+      const tPrev = densePts[Math.max(0, denseIdx - 2)];
+      const tNext = densePts[Math.min(denseCount, denseIdx + 3)];
+      const tangent = new THREE.Vector3().subVectors(tNext, tPrev).normalize();
 
       const ctrlF = u * (isLoop ? nCtrl : nCtrl - 1);
       const c0 = Math.min(nCtrl - 1, Math.floor(ctrlF));
@@ -553,14 +562,14 @@ export class TrackSystem {
       this.branches.push(branchSeg);
     };
 
-    // Overbridge #1 (North-West Skyway Express — LEFT fork side = -1)
+    // Overbridge #1 (North-West Skyway Express — LEFT fork side = -1, well past straight start!)
     addDynamicSideBranch({
       id: 'upper_north',
       label: 'North Sky-Viaduct Overbridge',
       side: -1,
-      splitFrac: 0.08,
-      mergeFrac: 0.27,
-      midFracs: [0.13, 0.18, 0.22],
+      splitFrac: 0.11,
+      mergeFrac: 0.28,
+      midFracs: [0.15, 0.20, 0.24],
       midOffsets: [28, 34, 26],
       midHeights: [15.5, 17.5, 16.5],
       midZones: ['overpass', 'bridge', 'overpass'],
@@ -579,14 +588,14 @@ export class TrackSystem {
       });
     }
 
-    // Overbridge #3 (West High-Tier Express Flyover — LEFT/OUTER perimeter side = -1, arcs wide over western hills & merges cleanly!)
+    // Overbridge #3 (West High-Tier Express Flyover — LEFT/OUTER perimeter side = -1, merges before final straight!)
     addDynamicSideBranch({
       id: 'upper_west',
       label: 'West Apex Overbridge',
       side: -1,
-      splitFrac: 0.79,
-      mergeFrac: 0.96,
-      midFracs: [0.83, 0.875, 0.92],
+      splitFrac: 0.77,
+      mergeFrac: 0.91,
+      midFracs: [0.81, 0.85, 0.885],
       midOffsets: [24, 28, 22],
       midHeights: [16.5, 13.5, null],
       midZones: ['bridge', 'overpass', 'normal'],

@@ -393,8 +393,13 @@ export class PlayerCar {
       }
     }
 
-    // Advance along active track segment & handle split-level forks / merges
-    const forwardStep = speedMs * dt;
+    // Match true 3D forward velocity around curved inner/outer lanes so road speed stays constant!
+    const arcFactor = THREE.MathUtils.clamp(
+      1 / Math.max(0.55, 1 - curvature * this.lateralOffset),
+      0.65,
+      1.45
+    );
+    const forwardStep = speedMs * dt * arcFactor;
     let routeChanged = null;
     if (trackSystem) {
       this.trackS = trackSystem.wrapS(this.trackS + forwardStep, this.segmentId);
