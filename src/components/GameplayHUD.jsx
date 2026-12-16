@@ -151,7 +151,27 @@ export function GameplayHUD({
                 style={{ width: `${stats.nitro}%` }}
               />
             </div>
-            {stats.isDrifting && <div className="drift-badge">DRIFT +N₂O</div>}
+            <div className="damage-hud-row">
+              <span className="dmg-label">DMG</span>
+              <div className="dmg-bar-track">
+                <div
+                  className={`dmg-bar-fill ${
+                    (stats.damageLevel || 0) >= 75
+                      ? 'critical'
+                      : (stats.damageLevel || 0) >= 40
+                      ? 'warn'
+                      : ''
+                  }`}
+                  style={{ width: `${Math.min(100, stats.damageLevel || 0)}%` }}
+                />
+              </div>
+              <span className="dmg-pct">{stats.damageLevel || 0}%</span>
+            </div>
+            {stats.isFlipped ? (
+              <div className="drift-badge flipped-badge">FLIPPED · RECOVERING</div>
+            ) : (
+              stats.isDrifting && <div className="drift-badge">DRIFT +N₂O</div>
+            )}
           </div>
 
           {stats.turnWarning && (

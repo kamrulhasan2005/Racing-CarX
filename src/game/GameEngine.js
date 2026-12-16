@@ -480,6 +480,7 @@ export class GameEngine {
       isBraking: this.playerCar.isBraking,
       isDrifting: this.playerCar.isDrifting,
       isAirborne: this.playerCar.isAirborne,
+      isFlipped: this.playerCar.isFlipped,
       airTime: this.playerCar.airTime,
       barrelRolls: this.playerCar.barrelRolls,
       steerFactor: this.playerCar.steerFactor,
@@ -620,6 +621,7 @@ export class GameEngine {
       isBraking: carState.isBraking,
       isDrifting: carState.isDrifting,
       isAirborne: Boolean(carState.isAirborne),
+      isFlipped: Boolean(carState.isFlipped),
       airTime: Number((carState.airTime || 0).toFixed(2)),
       barrelRolls: carState.barrelRolls || 0,
       damageLevel: Math.round(carState.damageLevel || 0),
@@ -831,12 +833,21 @@ export class GameEngine {
             isPerfect,
             impactSpeed,
             landedOnTunnelRoof,
+            landedUpsideDown,
             switchedLevel,
           } = carState.landingInfo;
           this.particleFX.emitLandingDust(this.playerCar.position, impactSpeed);
           this.audioManager.playLanding(isPerfect);
-          this.cameraController.triggerShake(isPerfect ? 0.18 : 0.46, 0.25);
-          if (switchedLevel) {
+          this.cameraController.triggerShake(
+            landedUpsideDown ? 0.72 : isPerfect ? 0.18 : 0.46,
+            landedUpsideDown ? 0.45 : 0.25
+          );
+          if (landedUpsideDown) {
+            this.particleFX.emitCrashBurst(this.playerCar.position, 'heavy');
+            this.audioManager.playImpact('heavy');
+            this.crashFlashTimer = 0.42;
+            this.showBonusPopup('CAR FLIPPED! AUTO-RECOVERING...');
+          } else if (switchedLevel) {
             const bonus = switchedLevel === 'upper_branch' ? 300 : 150;
             this.scoreFloat += bonus;
             this.runCoins += switchedLevel === 'upper_branch' ? 20 : 10;
@@ -861,6 +872,9 @@ export class GameEngine {
             this.crashFlashTimer = 0.2;
             this.showBonusPopup('HARD LANDING!');
           }
+        }
+        if (carState.justRecoveredFlip) {
+          this.showBonusPopup('RECOVERED! BACK ON WHEELS');
         }
         if (carState.fellInGap) {
           this.particleFX.emitCrashBurst(this.playerCar.position, 'heavy');

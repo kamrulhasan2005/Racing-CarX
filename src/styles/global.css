@@ -504,6 +504,57 @@ body,
   box-shadow: 0 0 12px rgba(34, 211, 238, 0.9);
 }
 
+.damage-hud-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.dmg-label {
+  font-size: 9px;
+  font-weight: 800;
+  color: #94a3b8;
+  letter-spacing: 0.06em;
+}
+
+.dmg-bar-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+}
+
+.dmg-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #22c55e, #eab308);
+  transition: width 0.15s ease-out;
+}
+
+.dmg-bar-fill.warn {
+  background: linear-gradient(90deg, #f59e0b, #f97316);
+}
+
+.dmg-bar-fill.critical {
+  background: linear-gradient(90deg, #ef4444, #dc2626);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+}
+
+.dmg-pct {
+  font-size: 9px;
+  font-weight: 700;
+  color: #cbd5e1;
+  min-width: 24px;
+  text-align: right;
+}
+
+.flipped-badge {
+  background: rgba(239, 68, 68, 0.9) !important;
+  color: #ffffff !important;
+}
+
 /* Bottom Touch Controls */
 .touch-controls-layer {
   display: flex;

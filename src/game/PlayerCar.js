@@ -80,6 +80,9 @@ export class PlayerCar {
     this.barrierCooldown = 0;
     this.lapSwitchTimer = 0;
     this.lapSwitchTargetLat = 0;
+    this.isFlipped = false;
+    this.flipTimer = 0;
+    this.flipDir = 1;
 
     this.forwardDir = new THREE.Vector3(0, 0, -1);
     this.rightDir = new THREE.Vector3(1, 0, 0);
@@ -164,6 +167,10 @@ export class PlayerCar {
     this.barrierCooldown = 0;
     this.lapSwitchTimer = 0;
     this.lapSwitchTargetLat = 0;
+    this.isFlipped = false;
+    this.flipTimer = 0;
+    this.flipDir = 1;
+    this.updateDamageVisuals(0);
   }
 
   triggerLapLaneSwitch() {
@@ -188,6 +195,51 @@ export class PlayerCar {
     this.instabilityTimer = Math.max(this.instabilityTimer, instabilitySec);
     this.damageLevel = Math.min(100, this.damageLevel + damageAdd);
     this.suspVelY += bounceUp;
+
+    // Heavy high-speed collisions launch & roll the car so it can flip upside down!
+    if (damageAdd >= 22 && bounceUp >= 1.8 && !this.isFlipped) {
+      this.isAirborne = true;
+      this.airTime = Math.max(this.airTime, 0.05);
+      this.verticalVel = Math.max(this.verticalVel, 5.6);
+      this.airRollVel = (lateralImpulse >= 0 ? -1 : 1) * 5.9;
+    }
+    this.updateDamageVisuals(0);
+  }
+
+  updateDamageVisuals(dt = 0) {
+    const m = this.modelAssembly;
+    if (!m) return;
+    const d = THREE.MathUtils.clamp(this.damageLevel / 100, 0, 1);
+
+    if (m.paintMat && m.basePaintHex) {
+      const base = new THREE.Color(m.basePaintHex);
+      const burnt = new THREE.Color('#1f2937');
+      m.paintMat.color.copy(base).lerp(burnt, d * 0.55);
+      m.paintMat.roughness = 0.18 + d * 0.62;
+      m.paintMat.metalness = 0.78 - d * 0.55;
+    }
+    if (m.hood) {
+      const rattle = d > 0.35 && dt > 0 ? Math.sin(performance.now() * 0.045) * 0.03 * d : 0;
+      m.hood.rotation.x = (m.hood.userData.baseRotX ?? 0.08) - d * 0.25 + rattle;
+      m.hood.rotation.z = d * 0.085;
+      m.hood.position.y = (m.hood.userData.baseY ?? 0.7) + d * 0.07;
+    }
+    if (m.splitter) {
+      m.splitter.rotation.z = -d * 0.09;
+      m.splitter.rotation.x = d * 0.12;
+    }
+    if (m.spoilerGroup) {
+      m.spoilerGroup.rotation.z = d * 0.13;
+      m.spoilerGroup.rotation.x = -d * 0.11;
+    }
+    if (m.headLightMat) {
+      if (d > 0.55) {
+        const flickerOn = Math.sin(performance.now() * 0.035) > -0.25;
+        m.headLightMat.color.setHex(flickerOn ? 0xfde047 : 0x475569);
+      } else {
+        m.headLightMat.color.setHex(0xfef9c3);
+      }
+    }
   }
 
   applyOilSlip() {
@@ -264,10 +316,16 @@ export class PlayerCar {
     }
 
     this.isBraking = !this.isAirborne && input.brake && this.speedKmh > 0.5;
-    const topSpeed = this.isNitroActive ? this.nitroTopSpeedKmh : this.baseTopSpeedKmh;
+    const dmgSpeedPenalty = 1 - Math.max(0, (this.damageLevel - 40) / 60) * 0.16;
+    const topSpeed = (this.isNitroActive ? this.nitroTopSpeedKmh : this.baseTopSpeedKmh) * dmgSpeedPenalty;
 
     let targetPitch = 0;
-    if (this.isAirborne) {
+    if (this.isFlipped) {
+      // Skidding upside down on roof: heavy friction drag until auto-recovery
+      this.speedKmh = Math.max(12, this.speedKmh - 62 * dt);
+      this.isNitroActive = false;
+      this.isBraking = false;
+    } else if (this.isAirborne) {
       // Preserve forward speed in air; nitro still accelerates forward!
       if (this.isNitroActive) {
         this.speedKmh = Math.min(topSpeed + 14, this.speedKmh + this.nitroAccelRate * 0.72 * dt);
@@ -317,8 +375,8 @@ export class PlayerCar {
     const highSpeedDamp = 1 - Math.max(0, (this.speedKmh - 190) / 360) * 0.28;
     const minSteerAuthority = this.speedKmh > 2 ? 0.36 : 0;
 
-    // Limited air steering when airborne; full drift/grip physics on ground
-    const airControlScale = this.isAirborne ? 0.34 : 1.0;
+    // Limited air steering when airborne; minimal steering while upside down
+    const airControlScale = this.isFlipped ? 0.12 : this.isAirborne ? 0.42 : 1.0;
 
     const curveLoad = Math.abs(curvature) * speedMs;
     this.isDrifting =
@@ -420,6 +478,7 @@ export class PlayerCar {
     let jumpLaunched = null;
     let landingInfo = null;
     let fellInGap = null;
+    let justRecoveredFlip = false;
 
     const gapHere = trackSystem ? trackSystem.getGapAt(this.trackS, this.segmentId) : null;
     const tunnelHere = trackSystem ? trackSystem.getTunnelAt(this.trackS, this.segmentId) : null;
@@ -428,7 +487,29 @@ export class PlayerCar {
         ? rampManager.getRampAt(this.trackS, this.lateralOffset, trackSystem, this.segmentId)
         : null;
 
-    if (!this.isAirborne) {
+    if (this.isFlipped) {
+      // Slide upside down on roof (~1.2s), then roll smoothly back upright over 0.45s!
+      this.flipTimer -= dt;
+      if (this.flipTimer > 0.45) {
+        this.airRoll = Math.PI;
+        this.airY = 0.16;
+      } else if (this.flipTimer > 0) {
+        const recT = 1 - this.flipTimer / 0.45;
+        const eased = recT * recT * (3 - 2 * recT);
+        this.airRoll = Math.PI + this.flipDir * Math.PI * eased;
+        this.airY = 0.16 + Math.sin(recT * Math.PI) * 0.58;
+        this.speedKmh = Math.max(this.speedKmh, 74);
+      } else {
+        this.isFlipped = false;
+        this.flipTimer = 0;
+        this.airRoll = 0;
+        this.airY = 0;
+        this.suspVelY = -4.2;
+        this.speedKmh = Math.max(this.speedKmh, 82);
+        this.instabilityTimer = 0.35;
+        justRecoveredFlip = true;
+      }
+    } else if (!this.isAirborne) {
       if (this.onTunnelRoof) {
         if (tunnelHere) {
           this.airY = TUNNEL_ROOF_Y;
@@ -493,20 +574,24 @@ export class PlayerCar {
       this.airPitch = THREE.MathUtils.lerp(this.airPitch, targetAirPitch, 1 - Math.exp(-6 * dt));
 
       if (Math.abs(this.airRollVel) > 0.1) {
-        this.airRoll += this.airRollVel * dt;
+        const steerRoll = !this.isFlipped && Math.abs(rawSteer) > 0.45 ? rawSteer * 2.4 : 0;
+        this.airRoll += (this.airRollVel + steerRoll) * dt;
         this.barrelRolls = Math.max(
           this.barrelRolls,
           Math.floor((Math.abs(this.airRoll) + 0.45) / (Math.PI * 2))
         );
+        const twoPi = Math.PI * 2;
+        const nRoll = ((this.airRoll % twoPi) + twoPi) % twoPi;
+        const rErr = Math.min(nRoll, twoPi - nRoll);
         const roofHeightRef = tunnelHere && this.airY >= TUNNEL_ROOF_Y - 1.2 ? TUNNEL_ROOF_Y : 0;
-        if (this.airY - roofHeightRef < 1.5 && this.verticalVel < 0) {
-          const nearestTurn = Math.round(this.airRoll / (Math.PI * 2)) * (Math.PI * 2);
+        if (this.airY - roofHeightRef < 1.2 && this.verticalVel < 0 && rErr < 0.65) {
+          const nearestTurn = Math.round(this.airRoll / twoPi) * twoPi;
           this.airRoll = THREE.MathUtils.lerp(this.airRoll, nearestTurn, 1 - Math.exp(-10 * dt));
         }
       } else if (Math.abs(this.steerFactor) > 0.25) {
         this.airRoll = THREE.MathUtils.lerp(
           this.airRoll,
-          -this.steerFactor * 0.16,
+          -this.steerFactor * 0.22,
           1 - Math.exp(-6 * dt)
         );
       }
@@ -581,12 +666,21 @@ export class PlayerCar {
         const twoPi = Math.PI * 2;
         const normRoll = ((this.airRoll % twoPi) + twoPi) % twoPi;
         const rollErr = Math.min(normRoll, twoPi - normRoll);
-        const isPerfect = rollErr < 0.7 && impactSpeed < 16.5;
+        const landedUpsideDown = rollErr > 1.48;
+        const isPerfect = !landedUpsideDown && rollErr < 0.7 && impactSpeed < 16.5;
 
         this.suspVelY = -Math.min(7.8, impactSpeed * 0.48);
         this.suspBounceY = -0.22;
 
-        if (isPerfect) {
+        if (landedUpsideDown) {
+          this.isFlipped = true;
+          this.flipTimer = 1.65;
+          this.flipDir = normRoll >= Math.PI ? -1 : 1;
+          this.airRoll = Math.PI;
+          this.speedKmh = Math.max(25, this.speedKmh * 0.48);
+          this.instabilityTimer = 0.85;
+          this.damageLevel = Math.min(100, this.damageLevel + 24);
+        } else if (isPerfect) {
           this.speedKmh = Math.max(40, this.speedKmh * 0.98);
           if (this.airTime > 0.35) {
             this.nitro = Math.min(100, this.nitro + (this.barrelRolls > 0 ? 22 : 12));
@@ -595,28 +689,31 @@ export class PlayerCar {
           const lossFactor = THREE.MathUtils.clamp(0.92 - Math.max(0, impactSpeed - 12) * 0.018, 0.72, 0.9);
           this.speedKmh = Math.max(35, this.speedKmh * lossFactor);
           this.instabilityTimer = Math.max(this.instabilityTimer, 0.35);
-          this.damageLevel = Math.min(100, this.damageLevel + 5);
+          this.damageLevel = Math.min(100, this.damageLevel + 8);
         }
 
         const landedOnTunnelRoof = Boolean(tunnelHere && groundFloor >= TUNNEL_ROOF_Y - 0.1);
-        this.onTunnelRoof = landedOnTunnelRoof;
+        this.onTunnelRoof = landedOnTunnelRoof && !landedUpsideDown;
 
-        if (this.airTime > 0.16) {
+        if (this.airTime > 0.16 || landedUpsideDown) {
           landingInfo = {
             airTime: this.airTime,
             barrelRolls: this.barrelRolls,
             isPerfect,
             impactSpeed,
-            landedOnTunnelRoof,
+            landedOnTunnelRoof: this.onTunnelRoof,
+            landedUpsideDown,
           };
         }
 
-        this.airY = groundFloor;
+        this.airY = landedUpsideDown ? 0.16 : groundFloor;
         this.verticalVel = 0;
         this.isAirborne = false;
         this.airTime = 0;
         this.airPitch = 0;
-        this.airRoll = 0;
+        if (!landedUpsideDown) {
+          this.airRoll = 0;
+        }
         this.airRollVel = 0;
         this.barrelRolls = 0;
         this.activeRamp = null;
@@ -653,7 +750,9 @@ export class PlayerCar {
       pivot.rotation.y = wheelSteerRad;
     }
 
-    const wheelSpinDelta = forwardStep / this.modelAssembly.wheelRadius;
+    this.updateDamageVisuals(dt);
+
+    const wheelSpinDelta = this.isFlipped ? 0 : forwardStep / this.modelAssembly.wheelRadius;
     for (const spinMesh of this.modelAssembly.allWheelSpinMeshes) {
       spinMesh.rotation.x -= wheelSpinDelta;
     }
@@ -661,8 +760,8 @@ export class PlayerCar {
     this.modelAssembly.tailLightMat.color.setHex(this.isBraking ? 0xff2222 : 0x991b1b);
 
     for (const flame of this.modelAssembly.nitroFlames) {
-      flame.visible = this.isNitroActive;
-      if (this.isNitroActive) {
+      flame.visible = this.isNitroActive && !this.isFlipped;
+      if (flame.visible) {
         const flicker = 0.85 + Math.random() * 0.6;
         flame.scale.set(1, 1, flicker);
       }
@@ -676,6 +775,8 @@ export class PlayerCar {
       lateralOffset: this.lateralOffset,
       airY: this.airY,
       isAirborne: this.isAirborne,
+      isFlipped: this.isFlipped,
+      justRecoveredFlip,
       airTime: this.airTime,
       barrelRolls: this.barrelRolls,
       speedKmh: this.speedKmh,
@@ -709,7 +810,7 @@ export class PlayerCar {
     this.airPitch = ramp.slopeAngle * 1.05;
 
     if (ramp.barrelRollDir !== 0) {
-      this.airRollVel = ramp.barrelRollDir * 6.35;
+      this.airRollVel = ramp.barrelRollDir * 7.45;
     } else if (
       Math.abs(rawSteer) > 0.72 &&
       this.speedKmh > 155 &&

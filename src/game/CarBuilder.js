@@ -132,6 +132,8 @@ export function buildCarModel(carSpec, customization = {}) {
   );
   hood.position.set(0, hoodY, -dims.length * 0.28);
   hood.rotation.x = carSpec.shape === 'wedge' || carSpec.shape === 'trackhyper' ? 0.13 : 0.07;
+  hood.userData.baseY = hoodY;
+  hood.userData.baseRotX = hood.rotation.x;
   hood.castShadow = true;
   chassisGroup.add(hood);
 
@@ -305,11 +307,17 @@ export function buildCarModel(carSpec, customization = {}) {
     root,
     bodyGroup,
     chassisGroup,
+    hood,
+    splitter,
+    roof,
+    spoilerGroup,
     frontWheelSteerPivots,
     allWheelSpinMeshes,
     nitroFlames,
+    headLightMat,
     tailLightMat,
     paintMat,
+    basePaintHex: paintHex,
     rimMat,
     glassMat,
     underglowMesh,

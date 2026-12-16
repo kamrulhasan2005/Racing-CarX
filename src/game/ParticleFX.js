@@ -124,7 +124,27 @@ export class ParticleFX {
         carState.oilSlip ||
         (Math.abs(carState.steerFactor) > 0.68 && carState.speedKmh > 135));
 
-    if (needsSmoke) {
+    // Roof grind sparks when sliding upside down on asphalt!
+    if (carState.isFlipped && !carState.isAirborne) {
+      this.smokeTimer -= dt;
+      if (this.smokeTimer <= 0) {
+        this.smokeTimer = 0.04;
+        for (let k = 0; k < 3; k += 1) {
+          this.spawnParticle({
+            x: pos.x + (Math.random() - 0.5) * 1.4,
+            y: pos.y + 0.12,
+            z: pos.z + (Math.random() - 0.5) * 1.8,
+            vx: -fwd.x * (4 + Math.random() * 5) + (Math.random() - 0.5) * 4,
+            vy: 1.5 + Math.random() * 3.8,
+            vz: -fwd.z * (4 + Math.random() * 5) + (Math.random() - 0.5) * 4,
+            color: k === 2 ? '#64748b' : k === 1 ? '#facc15' : '#f97316',
+            life: k === 2 ? 0.55 : 0.28,
+            startScale: k === 2 ? 1.4 : 0.75,
+            endScale: k === 2 ? 3.2 : 0.12,
+          });
+        }
+      }
+    } else if (needsSmoke) {
       this.smokeTimer -= dt;
       if (this.smokeTimer <= 0) {
         this.smokeTimer = 0.045;
@@ -145,22 +165,31 @@ export class ParticleFX {
       }
     }
 
-    // Engine bay damage smoke when damageLevel > 45%
-    if (carState.damageLevel > 45) {
+    // Engine bay damage steam/smoke starting at >25% damage, turning black + sparks >75%!
+    if (carState.damageLevel > 25) {
       this.damageSmokeTimer -= dt;
       if (this.damageSmokeTimer <= 0) {
-        this.damageSmokeTimer = carState.damageLevel > 75 ? 0.07 : 0.14;
+        this.damageSmokeTimer =
+          carState.damageLevel > 75 ? 0.055 : carState.damageLevel > 50 ? 0.1 : 0.18;
+        const hoodY = carState.isFlipped ? 0.25 : 0.85;
         this.spawnParticle({
-          x: pos.x + fwd.x * 1.1 + up.x * 0.85,
-          y: pos.y + fwd.y * 1.1 + up.y * 0.85,
-          z: pos.z + fwd.z * 1.1 + up.z * 0.85,
-          vx: -fwd.x * 3 + (Math.random() - 0.5) * 1.2,
-          vy: 1.6 + Math.random() * 0.9,
-          vz: -fwd.z * 3 + (Math.random() - 0.5) * 1.2,
-          color: carState.damageLevel > 75 ? '#334155' : '#64748b',
+          x: pos.x + fwd.x * 1.15 + up.x * hoodY,
+          y: pos.y + fwd.y * 1.15 + up.y * hoodY,
+          z: pos.z + fwd.z * 1.15 + up.z * hoodY,
+          vx: -fwd.x * 3 + (Math.random() - 0.5) * 1.4,
+          vy: 1.5 + Math.random() * 1.1,
+          vz: -fwd.z * 3 + (Math.random() - 0.5) * 1.4,
+          color:
+            carState.damageLevel > 78
+              ? Math.random() > 0.72
+                ? '#f97316'
+                : '#1e293b'
+              : carState.damageLevel > 50
+              ? '#475569'
+              : '#cbd5e1',
           life: 0.55,
-          startScale: 1.0,
-          endScale: 3.1,
+          startScale: carState.damageLevel > 75 ? 1.25 : 0.85,
+          endScale: carState.damageLevel > 75 ? 3.5 : 2.6,
         });
       }
     }
