@@ -1,7 +1,7 @@
 {
   "name": "Racing-CarX — 3D Ultimate Traffic Racer",
   "short_name": "Racing-CarX",
-  "description": "3D third-person highway traffic racing game with 10 vehicles, 5 environments, 6 game modes, and tilt steering.",
+  "description": "3D circuit racing game with 6 winding tracks, 6-car AI races, realistic crash physics, 10 vehicles, and tilt/wheel/touch steering.",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
