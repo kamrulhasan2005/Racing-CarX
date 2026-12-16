@@ -78,6 +78,8 @@ export class PlayerCar {
     this.oilSlipTimer = 0;
     this.damageLevel = 0; // 0..100
     this.barrierCooldown = 0;
+    this.lapSwitchTimer = 0;
+    this.lapSwitchTargetLat = 0;
 
     this.forwardDir = new THREE.Vector3(0, 0, -1);
     this.rightDir = new THREE.Vector3(1, 0, 0);
@@ -160,6 +162,16 @@ export class PlayerCar {
     this.oilSlipTimer = 0;
     this.damageLevel = 0;
     this.barrierCooldown = 0;
+    this.lapSwitchTimer = 0;
+    this.lapSwitchTargetLat = 0;
+  }
+
+  triggerLapLaneSwitch(newLapNumber = 2) {
+    const sign = newLapNumber % 2 === 0 ? -1 : 1;
+    const altSide = this.lateralOffset >= 0 ? -4.8 : 4.8;
+    this.lapSwitchTargetLat = Math.abs(this.lateralOffset) > 1.2 ? altSide : sign * 4.8;
+    this.lapSwitchTimer = 0.9;
+    this.nitro = Math.min(100, this.nitro + 24);
   }
 
   applyImpact({
@@ -329,7 +341,16 @@ export class PlayerCar {
       highSpeedDamp *
       effectiveGrip *
       airControlScale;
-    const targetDriverLat = this.steerFactor * steerAuthority;
+    let targetDriverLat = this.steerFactor * steerAuthority;
+    if (this.lapSwitchTimer > 0) {
+      this.lapSwitchTimer = Math.max(0, this.lapSwitchTimer - dt);
+      if (Math.abs(this.steerFactor) < 0.25 && !this.isAirborne) {
+        const diffLat = this.lapSwitchTargetLat - this.lateralOffset;
+        targetDriverLat = THREE.MathUtils.clamp(diffLat * 2.4, -10.5, 10.5);
+      } else if (Math.abs(this.steerFactor) >= 0.4) {
+        this.lapSwitchTimer = 0;
+      }
+    }
 
     const centrifugalAccel = this.isAirborne
       ? 0

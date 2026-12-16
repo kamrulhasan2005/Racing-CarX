@@ -151,6 +151,8 @@ export class RaceManager {
       rival.targetLateral = slot.lat;
       rival.currentSpeedKmh = 0;
       rival.decisionTimer = 0.25 * idx;
+      rival.preferUpperBranch = idx % 2 === 0;
+      rival.preferRightFork = idx % 3 !== 1;
       rival.mistakeTimer = 0;
       rival.mistakeCheckCooldown = 4 + idx * 1.5;
       rival.stunTimer = 0;
@@ -182,6 +184,19 @@ export class RaceManager {
     this.active = false;
     for (const rival of this.rivals) {
       rival.assembly.root.visible = false;
+    }
+  }
+
+  rotateRoutesForNewLap(lapNumber = 2) {
+    for (const rival of this.rivals) {
+      rival.preferUpperBranch = !rival.preferUpperBranch;
+      rival.preferRightFork = !rival.preferRightFork;
+      const offsetShift = lapNumber % 2 === 0 ? 1 : -1;
+      rival.targetLateral = THREE.MathUtils.clamp(
+        -rival.targetLateral + offsetShift * 1.2,
+        -6.5,
+        6.5
+      );
     }
   }
 
@@ -329,11 +344,17 @@ export class RaceManager {
             ? Math.sign(aheadNear.curvature) * maxLat * 0.45
             : ((rival.id % 4) - 1.5) * 3.0;
 
-        // Steer cleanly right into Upper Express Overbridge OR stay left on Lower Highway
-        if (segId === 'main' && branch) {
-          const distToSplit = this.track.signedDeltaS(rival.trackS, branch.splitS, 'main');
-          if (distToSplit > -18 && distToSplit < 55) {
-            desiredLat = rival.preferUpperBranch ? maxLat * 0.62 : -maxLat * 0.52;
+        // Steer cleanly into upcoming Express Overbridge fork (LEFT or RIGHT) or Main Highway
+        if (segId === 'main' && this.track.getBranches) {
+          const branches = this.track.getBranches();
+          for (const br of branches) {
+            const distToSplit = this.track.signedDeltaS(rival.trackS, br.splitS, 'main');
+            if (distToSplit > -18 && distToSplit < 58) {
+              const side = br.side || 1;
+              const takeBranch = side > 0 ? rival.preferUpperBranch : rival.preferRightFork;
+              desiredLat = takeBranch ? side * maxLat * 0.65 : -side * maxLat * 0.55;
+              break;
+            }
           }
         }
 

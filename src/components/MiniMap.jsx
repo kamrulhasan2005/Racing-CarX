@@ -30,7 +30,7 @@ export function MiniMap({ minimap }) {
   const px = minimap.player.x * size;
   const py = minimap.player.y * size;
   const deg = (minimap.player.angle * 180) / Math.PI;
-  const isUpperRoute = minimap.playerSegment === 'upper_branch';
+  const isUpperRoute = Boolean(minimap.playerSegment && minimap.playerSegment !== 'main');
 
   return (
     <div className="hud-minimap-box" aria-label="Multi-Level Track Mini-Map">

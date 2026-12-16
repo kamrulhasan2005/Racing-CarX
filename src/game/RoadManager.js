@@ -344,7 +344,7 @@ export class RoadManager {
       circuit: '#1f4d36',
     };
 
-    const groundGeo = this.trackGeo(new THREE.PlaneGeometry(1700, 1700));
+    const groundGeo = this.trackGeo(new THREE.PlaneGeometry(4400, 4400));
     groundGeo.rotateX(-Math.PI / 2);
     const groundMat = this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -354,12 +354,12 @@ export class RoadManager {
       })
     );
     const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.position.set(140, -6.2, -40);
+    ground.position.set(250, -6.2, -90);
     ground.receiveShadow = true;
     this.rootGroup.add(ground);
 
     if (this.environmentId === 'coastal' || this.environmentId === 'mountain' || this.environmentId === 'countryside') {
-      const grassPatchGeo = this.trackGeo(new THREE.CircleGeometry(240, 32));
+      const grassPatchGeo = this.trackGeo(new THREE.CircleGeometry(650, 32));
       grassPatchGeo.rotateX(-Math.PI / 2);
       const patchMat = this.trackMat(
         new THREE.MeshStandardMaterial({
@@ -368,7 +368,7 @@ export class RoadManager {
         })
       );
       const patch = new THREE.Mesh(grassPatchGeo, patchMat);
-      patch.position.set(150, -5.9, -45);
+      patch.position.set(250, -5.9, -90);
       this.rootGroup.add(patch);
     }
 
@@ -379,18 +379,18 @@ export class RoadManager {
         opacity: isEvening ? 0.45 : 0.72,
       })
     );
-    const puffGeo = this.trackGeo(new THREE.SphereGeometry(14, 8, 6));
-    for (let i = 0; i < 16; i += 1) {
-      const angle = (i / 16) * Math.PI * 2;
-      const dist = 300 + (i % 3) * 65;
+    const puffGeo = this.trackGeo(new THREE.SphereGeometry(20, 8, 6));
+    for (let i = 0; i < 18; i += 1) {
+      const angle = (i / 18) * Math.PI * 2;
+      const dist = 560 + (i % 3) * 120;
       const cloud = new THREE.Group();
       for (let p = 0; p < 3; p += 1) {
         const puff = new THREE.Mesh(puffGeo, cloudMat);
-        puff.position.set((p - 1) * 14, p === 1 ? 4 : 0, (p % 2) * 5);
-        puff.scale.set(1.4, 0.55, 0.9);
+        puff.position.set((p - 1) * 18, p === 1 ? 5 : 0, (p % 2) * 6);
+        puff.scale.set(1.5, 0.55, 0.95);
         cloud.add(puff);
       }
-      cloud.position.set(140 + Math.cos(angle) * dist, 98 + (i % 4) * 12, -50 + Math.sin(angle) * dist);
+      cloud.position.set(250 + Math.cos(angle) * dist, 118 + (i % 4) * 16, -90 + Math.sin(angle) * dist);
       this.rootGroup.add(cloud);
     }
   }
@@ -402,7 +402,7 @@ export class RoadManager {
   }
 
   buildSegmentRibbon(seg) {
-    const ringCount = seg.isLoop ? 340 : 110;
+    const ringCount = seg.isLoop ? 540 : 120;
     const rings = [];
     for (let i = 0; i <= ringCount; i += 1) {
       const s = (i / ringCount) * seg.totalLength;
@@ -418,27 +418,38 @@ export class RoadManager {
       });
     }
 
-    const branchSeg = this.track.segments.upper_branch;
+    const branches = this.track.getBranches();
     const skipGapQuad = seg.id === 'main'
       ? (r0, r1) => Boolean(this.track.getGapAt((r0.s + r1.s) * 0.5, 'main'))
       : null;
     const isSeamOpenSide = (side, midS) => {
-      if (!branchSeg) return false;
-      if (seg.id === 'main' && side === 1) {
-        return (
-          Math.abs(this.track.signedDeltaS(branchSeg.splitS + 10, midS, 'main')) < 22 ||
-          Math.abs(this.track.signedDeltaS(branchSeg.mergeS - 10, midS, 'main')) < 22
-        );
+      if (seg.id === 'main') {
+        for (const br of branches) {
+          const brSide = br.side || 1;
+          if (side === brSide) {
+            if (
+              Math.abs(this.track.signedDeltaS(br.splitS + 12, midS, 'main')) < 26 ||
+              Math.abs(this.track.signedDeltaS(br.mergeS - 12, midS, 'main')) < 26
+            ) {
+              return true;
+            }
+          }
+        }
+        return false;
       }
-      if (seg.id === 'upper_branch' && side === -1) {
-        return midS < 32 || midS > seg.totalLength - 32;
+      const thisBranch = this.track.segments[seg.id];
+      if (thisBranch && !thisBranch.isLoop) {
+        const brSide = thisBranch.side || 1;
+        if (side === -brSide) {
+          return midS < 36 || midS > seg.totalLength - 36;
+        }
       }
       return false;
     };
     const skipDeckBottomQuad = (r0, r1) => {
       if (skipGapQuad && skipGapQuad(r0, r1)) return true;
       const midS = (r0.s + r1.s) * 0.5;
-      return seg.id === 'upper_branch' && (midS < 32 || midS > seg.totalLength - 32);
+      return !seg.isLoop && (midS < 36 || midS > seg.totalLength - 36);
     };
 
     const chunkSize = 34;
@@ -596,10 +607,14 @@ export class RoadManager {
       this.buildArchAt(cp.s, 'CHECKPOINT', true);
     }
 
-    // Highway Fork Gantry Sign at split point onto Upper Express Overbridge
-    const branch = this.track.segments.upper_branch;
-    if (branch) {
-      this.buildForkGantryAt(Math.max(15, branch.splitS - 18), 'LOWER HIGHWAY', 'UPPER OVERBRIDGE');
+    // Highway Fork Gantry Signs at every Express Overbridge split point
+    for (const br of this.track.getBranches()) {
+      const isRight = (br.side || 1) > 0;
+      this.buildForkGantryAt(
+        Math.max(20, br.splitS - 20),
+        isRight ? 'LOWER HIGHWAY' : 'OVERBRIDGE',
+        isRight ? 'OVERBRIDGE' : 'MAIN HIGHWAY'
+      );
     }
 
     // Chevron Turn Signs across ALL segments
@@ -750,7 +765,7 @@ export class RoadManager {
       );
       lantern.position.y = 19.5;
       lh.add(lantern);
-      lh.position.set(390, 2, -120);
+      lh.position.set(700, 2, -210);
       this.rootGroup.add(lh);
     }
   }

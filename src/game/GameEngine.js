@@ -84,7 +84,7 @@ export class GameEngine {
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
-    this.camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 360);
+    this.camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 680);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: this.graphicsQuality !== 'low',
@@ -249,17 +249,17 @@ export class GameEngine {
     if (quality === 'low') {
       this.renderer.setPixelRatio(Math.min(dpr, 0.85));
       this.renderer.shadowMap.enabled = false;
-      this.camera.far = 200;
+      this.camera.far = 320;
       this.camera.updateProjectionMatrix();
     } else if (quality === 'medium') {
       this.renderer.setPixelRatio(Math.min(dpr, 1.25));
       this.renderer.shadowMap.enabled = true;
-      this.camera.far = 280;
+      this.camera.far = 480;
       this.camera.updateProjectionMatrix();
     } else {
       this.renderer.setPixelRatio(Math.min(dpr, 1.75));
       this.renderer.shadowMap.enabled = true;
-      this.camera.far = 360;
+      this.camera.far = 680;
       this.camera.updateProjectionMatrix();
     }
     this.applySceneAtmosphere(quality);
@@ -290,14 +290,14 @@ export class GameEngine {
     this.sunLight.intensity = atmo.sunInt;
 
     if (quality === 'low') {
-      this.scene.fog.near = 35;
-      this.scene.fog.far = 145;
-    } else if (quality === 'medium') {
-      this.scene.fog.near = 48;
-      this.scene.fog.far = 205;
-    } else {
       this.scene.fog.near = 60;
-      this.scene.fog.far = 260;
+      this.scene.fog.far = 230;
+    } else if (quality === 'medium') {
+      this.scene.fog.near = 75;
+      this.scene.fog.far = 340;
+    } else {
+      this.scene.fog.near = 90;
+      this.scene.fog.far = 460;
     }
   }
 
@@ -808,9 +808,10 @@ export class GameEngine {
         const frame = this.trackSystem.sampleAt(this.playerCar.trackS, null, this.playerCar.segmentId);
 
         if (carState.routeChanged) {
+          const segLabel = this.trackSystem.getSegment(carState.routeChanged)?.label;
           this.showBonusPopup(
-            carState.routeChanged === 'upper_branch'
-              ? 'UPPER FLYOVER ROUTE!'
+            carState.routeChanged !== 'main'
+              ? `${(segLabel || 'EXPRESS OVERBRIDGE').toUpperCase()}!`
               : 'MERGED TO MAIN HIGHWAY'
           );
         }
@@ -924,15 +925,19 @@ export class GameEngine {
               this.triggerRunFinish('victory', podiumCoins, podiumXp);
             } else {
               this.currentLap = this.completedLaps + 1;
+              this.playerCar.triggerLapLaneSwitch(this.currentLap);
+              this.raceManager.rotateRoutesForNewLap(this.currentLap);
               this.showBonusPopup(
                 this.currentLap === this.totalLaps
-                  ? 'FINAL LAP!'
-                  : `LAP ${this.currentLap}/${this.totalLaps}`
+                  ? 'FINAL LAP · LANES SWITCHED!'
+                  : `LAP ${this.currentLap}/${this.totalLaps} · LANES SWITCHED!`
               );
               this.audioManager.playLap();
             }
           } else {
             this.currentLap = this.completedLaps + 1;
+            this.playerCar.triggerLapLaneSwitch(this.currentLap);
+            this.showBonusPopup(`LAP ${this.currentLap} · LANE SWITCHED! +NITRO`);
             this.audioManager.playLap();
           }
         }

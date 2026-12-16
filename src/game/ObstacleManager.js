@@ -170,15 +170,15 @@ export class ObstacleManager {
         ) {
           continue;
         }
-        const br = trackSystem.segments.upper_branch;
-        if (seg.id === 'main' && br) {
-          if (
-            Math.abs(trackSystem.signedDeltaS(br.splitS, s, 'main')) < 42 ||
-            Math.abs(trackSystem.signedDeltaS(br.mergeS, s, 'main')) < 42
-          ) {
-            continue;
-          }
-        } else if (seg.id === 'upper_branch' && (s < 42 || s > seg.totalLength - 42)) {
+        const branches = trackSystem.getBranches ? trackSystem.getBranches() : [];
+        if (seg.id === 'main') {
+          const nearAnyForkOrMerge = branches.some(
+            (br) =>
+              Math.abs(trackSystem.signedDeltaS(br.splitS, s, 'main')) < 46 ||
+              Math.abs(trackSystem.signedDeltaS(br.mergeS, s, 'main')) < 46
+          );
+          if (nearAnyForkOrMerge) continue;
+        } else if (!seg.isLoop && (s < 46 || s > seg.totalLength - 46)) {
           continue;
         }
         const frame = trackSystem.getWorldTransform(s, 0, 0, tmpPos, tmpQuat, seg.id);

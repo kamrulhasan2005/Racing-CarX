@@ -115,10 +115,11 @@ export class RampManager {
       });
     }
 
-    // 2. Road-to-Upper Transfer Ramp along 'main' (launches from right split throat onto 'upper_branch')
-    const branch = trackSystem.segments.upper_branch;
-    if (branch) {
-      const targetS = trackSystem.wrapS(branch.splitS + 42, 'main');
+    // 2. Road-to-Upper Transfer Ramps + Elevated Overbridge Ramps for EVERY Express Overbridge!
+    const branches = trackSystem.getBranches ? trackSystem.getBranches() : [];
+    for (const branch of branches) {
+      const side = branch.side || 1;
+      const targetS = trackSystem.wrapS(branch.splitS + 44, 'main');
       const fr = trackSystem.sampleAt(targetS, null, 'main');
       if (fr.zone !== 'tunnel') {
         this.addRamp({
@@ -128,18 +129,18 @@ export class RampManager {
           sEnd: targetS,
           length: 14.0,
           height: 3.9,
-          latCenter: 2.2,
+          latCenter: side * 2.4,
           halfWidth: 2.4,
-          boost: 1.22,
+          boost: 1.24,
           barrelRollDir: 0,
           trackSystem,
         });
       }
 
-      // 3. Elevated ramps right ON 'upper_branch' (barrel roll + mega launch high over the world!)
+      // Elevated Barrel Roll ramp right ON the Express Overbridge!
       const brMid = branch.totalLength * 0.45;
       this.addRamp({
-        segmentId: 'upper_branch',
+        segmentId: branch.id,
         type: 'curved',
         sStart: brMid,
         sEnd: brMid + 11.5,
@@ -147,20 +148,22 @@ export class RampManager {
         height: 2.8,
         latCenter: 0,
         halfWidth: 2.6,
-        boost: 1.24,
-        barrelRollDir: 1,
+        boost: 1.25,
+        barrelRollDir: side,
         trackSystem,
       });
     }
 
-    // 4. Ramps distributed cleanly along 'main' non-tunnel / non-gap sections
+    // 4. Ramps distributed cleanly along 'main' 4.5km circuit
     const rampCycle = ['small', 'curved', 'mega', 'hill', 'double', 'cliff'];
     let cycleIdx = 0;
-    const step = Math.max(195, (L - 260) / 6);
+    const step = Math.max(240, (L - 320) / 10);
 
     for (let s = 140; s < L - 105; s += step) {
       const fr = trackSystem.sampleAt(s, null, 'main');
-      const nearFork = branch && Math.abs(trackSystem.signedDeltaS(branch.splitS + 55, s, 'main')) < 55;
+      const nearFork = branches.some(
+        (br) => Math.abs(trackSystem.signedDeltaS(br.splitS + 42, s, 'main')) < 62
+      );
       if (fr.zone === 'tunnel' || fr.zone === 'underpass' || isNearGap(s) || nearFork || Math.abs(fr.curvature) > 0.015) {
         continue;
       }

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
-const MAIN_SAMPLES = 720;
-const BRANCH_SAMPLES = 220;
+const MAIN_SAMPLES = 960;
+const BRANCH_SAMPLES = 240;
+const WORLD_SCALE = 1.85;
 export const TUNNEL_ROOF_Y = 7.2;
 
 /**
@@ -274,7 +275,22 @@ const TRACK_BLUEPRINTS = {
 };
 
 export function getTrackBlueprint(environmentId) {
-  return TRACK_BLUEPRINTS[environmentId] || TRACK_BLUEPRINTS.coastal;
+  const raw = TRACK_BLUEPRINTS[environmentId] || TRACK_BLUEPRINTS.coastal;
+  const scalePt = (p) => ({
+    ...p,
+    x: Math.round(p.x * WORLD_SCALE),
+    z: Math.round(p.z * WORLD_SCALE),
+  });
+  return {
+    ...raw,
+    points: raw.points.map(scalePt),
+    branch: raw.branch
+      ? {
+          ...raw.branch,
+          midPoints: raw.branch.midPoints.map(scalePt),
+        }
+      : null,
+  };
 }
 
 /**
@@ -437,35 +453,60 @@ export class TrackSystem {
     this.segments.main = mainSeg;
     this.samples = mainSeg.samples;
     this.totalLength = mainSeg.totalLength;
+    this.branches = [];
 
-    // Build Split-Level Elevated Branch cleanly SIDE-BY-SIDE at split & merge (ZERO overbridge clipping!)
-    if (blueprint.branch) {
-      const b = blueprint.branch;
-      const splitS = b.splitFrac * this.totalLength;
-      const mergeS = b.mergeFrac * this.totalLength;
+    const addDynamicSideBranch = ({
+      id,
+      label,
+      side,
+      splitFrac,
+      mergeFrac,
+      midFracs,
+      midOffsets,
+      midHeights,
+      midZones,
+      fixedMidPoints = null,
+    }) => {
+      const splitS = splitFrac * this.totalLength;
+      const mergeS = mergeFrac * this.totalLength;
       const startFrame = this.sampleAt(splitS, null, 'main');
-      const flareOutFrame = this.sampleAt(splitS + 34, null, 'main');
-      const climbFrame = this.sampleAt(splitS + 92, null, 'main');
-      const descendFrame = this.sampleAt(mergeS - 82, null, 'main');
-      const flareInFrame = this.sampleAt(mergeS - 34, null, 'main');
+      const flareOutFrame = this.sampleAt(splitS + 42, null, 'main');
+      const climbFrame = this.sampleAt(splitS + 115, null, 'main');
+      const flareInFrame = this.sampleAt(mergeS - 42, null, 'main');
       const endFrame = this.sampleAt(mergeS, null, 'main');
 
-      const seamOffStart = Math.max(4.5, startFrame.halfWidth * 0.55);
-      const seamOffEnd = Math.max(4.5, endFrame.halfWidth * 0.55);
-      const fullClearStart = flareOutFrame.halfWidth + 11.5;
-      const fullClearClimb = climbFrame.halfWidth + 15.5;
-      const fullClearEnd = flareInFrame.halfWidth + 11.5;
+      const seamOffStart = side * Math.max(4.5, startFrame.halfWidth * 0.55);
+      const seamOffEnd = side * Math.max(4.5, endFrame.halfWidth * 0.55);
+      const fullClearStart = side * (flareOutFrame.halfWidth + 14.0);
+      const fullClearClimb = side * (climbFrame.halfWidth + 20.0);
+      const fullClearEnd = side * (flareInFrame.halfWidth + 14.0);
+
+      let innerMids;
+      if (fixedMidPoints) {
+        innerMids = fixedMidPoints;
+      } else {
+        innerMids = midFracs.map((f, idx) => {
+          const mf = this.sampleAt(f * this.totalLength, null, 'main');
+          const lat = side * (mf.halfWidth + (midOffsets[idx] ?? 24));
+          const explicitH = midHeights[idx];
+          return {
+            x: mf.center.x + mf.right.x * lat,
+            y: explicitH !== null && explicitH !== undefined ? Math.max(mf.center.y, explicitH) : mf.center.y + 0.4,
+            z: mf.center.z + mf.right.z * lat,
+            hw: 7.6,
+            zone: midZones[idx] || 'overpass',
+          };
+        });
+      }
 
       const branchPts = [
-        // Ground-level RIGHT parallel lane entry (flush with main right side — zero crossing!)
         {
           x: startFrame.center.x + startFrame.right.x * seamOffStart,
           y: startFrame.center.y,
           z: startFrame.center.z + startFrame.right.z * seamOffStart,
           hw: 7.6,
-          zone: 'normal',
+          zone: startFrame.zone === 'bridge' ? 'bridge' : 'normal',
         },
-        // Stays flat until completely clear laterally outside main's right edge!
         {
           x: flareOutFrame.center.x + flareOutFrame.right.x * fullClearStart,
           y: flareOutFrame.center.y + 0.15,
@@ -473,45 +514,83 @@ export class TrackSystem {
           hw: 7.6,
           zone: 'normal',
         },
-        // Now safely clear (>18m lateral), climb smoothly onto Express Overbridge
         {
           x: climbFrame.center.x + climbFrame.right.x * fullClearClimb,
-          y: Math.max(climbFrame.center.y + 8.0, 9.0),
+          y: Math.max(climbFrame.center.y + 6.5, 11.5),
           z: climbFrame.center.z + climbFrame.right.z * fullClearClimb,
           hw: 7.6,
           zone: 'overpass',
         },
-        ...b.midPoints,
-        // Match main's already-elevated eastern highway approach seamlessly at merge!
+        ...innerMids,
         {
           x: flareInFrame.center.x + flareInFrame.right.x * fullClearEnd,
           y: flareInFrame.center.y + 0.15,
           z: flareInFrame.center.z + flareInFrame.right.z * fullClearEnd,
           hw: 7.6,
-          zone: 'overpass',
+          zone: endFrame.center.y > 4 ? 'overpass' : 'normal',
         },
-        // Flush merge onto elevated main right half (zero drop/wall!)
         {
           x: endFrame.center.x + endFrame.right.x * seamOffEnd,
           y: endFrame.center.y,
           z: endFrame.center.z + endFrame.right.z * seamOffEnd,
           hw: 7.6,
-          zone: 'overpass',
+          zone: endFrame.center.y > 4 ? 'overpass' : 'normal',
         },
       ];
 
       const branchSeg = this.buildSplineSegment({
-        id: b.id,
+        id,
         points: branchPts,
         isLoop: false,
         sampleCount: BRANCH_SAMPLES,
         totalMainLength: this.totalLength,
+        splitFrac,
+        mergeFrac,
+      });
+      branchSeg.label = label;
+      branchSeg.side = side;
+      this.segments[id] = branchSeg;
+      this.branches.push(branchSeg);
+    };
+
+    // Overbridge #1 (North-West Skyway Express — LEFT fork side = -1)
+    addDynamicSideBranch({
+      id: 'upper_north',
+      label: 'North Sky-Viaduct Overbridge',
+      side: -1,
+      splitFrac: 0.08,
+      mergeFrac: 0.27,
+      midFracs: [0.13, 0.18, 0.22],
+      midOffsets: [28, 34, 26],
+      midHeights: [15.5, 17.5, 16.5],
+      midZones: ['overpass', 'bridge', 'overpass'],
+    });
+
+    // Overbridge #2 (South Harbor/Midtown Double-Deck — RIGHT fork side = +1)
+    if (blueprint.branch) {
+      const b = blueprint.branch;
+      addDynamicSideBranch({
+        id: b.id,
+        label: b.label,
+        side: 1,
         splitFrac: b.splitFrac,
         mergeFrac: b.mergeFrac,
+        fixedMidPoints: b.midPoints,
       });
-      branchSeg.label = b.label;
-      this.segments[b.id] = branchSeg;
     }
+
+    // Overbridge #3 (West High-Tier Express Flyover — LEFT/OUTER perimeter side = -1, arcs wide over western hills & merges cleanly!)
+    addDynamicSideBranch({
+      id: 'upper_west',
+      label: 'West Apex Overbridge',
+      side: -1,
+      splitFrac: 0.79,
+      mergeFrac: 0.96,
+      midFracs: [0.83, 0.875, 0.92],
+      midOffsets: [24, 28, 22],
+      midHeights: [16.5, 13.5, null],
+      midZones: ['bridge', 'overpass', 'normal'],
+    });
 
     // Checkpoints evenly along main loop
     this.checkpoints = [0.2, 0.4, 0.6, 0.8].map((frac, idx) => ({
@@ -735,29 +814,43 @@ export class TrackSystem {
     return this.sampleAt(s, null, segmentId).progressFrac;
   }
 
+  getBranches() {
+    return this.branches || [];
+  }
+
   /**
-   * Checks if car can fork onto upper_branch (right lanes at fork) or merge back onto main cleanly.
+   * Checks if car can fork onto ANY Express Overbridge branch or merge back onto main cleanly.
    */
   checkForkOrMerge(segmentId, s, lateralOffset) {
-    const branch = this.segments.upper_branch;
-    if (!branch) return null;
+    if (!this.branches || this.branches.length === 0) return null;
 
     if (segmentId === 'main') {
-      const dsFromSplit = this.signedDeltaS(branch.splitS, s, 'main');
-      if (dsFromSplit >= -4 && dsFromSplit <= 26 && lateralOffset > 1.8) {
-        const mainFr = this.sampleAt(s, null, 'main');
-        const carWorld = mainFr.center.clone().addScaledVector(mainFr.right, lateralOffset);
-        const proj = this.projectWorldPointToSegment('upper_branch', carWorld, 0);
-        if (proj && proj.distHoriz < mainFr.halfWidth + 5.0) {
-          return proj;
+      for (const branch of this.branches) {
+        const dsFromSplit = this.signedDeltaS(branch.splitS, s, 'main');
+        const side = branch.side || 1;
+        const inForkLane = side > 0 ? lateralOffset > 1.8 : lateralOffset < -1.8;
+        if (dsFromSplit >= -6 && dsFromSplit <= 28 && inForkLane) {
+          const mainFr = this.sampleAt(s, null, 'main');
+          const carWorld = mainFr.center.clone().addScaledVector(mainFr.right, lateralOffset);
+          const proj = this.projectWorldPointToSegment(branch.id, carWorld, 0);
+          if (proj && proj.distHoriz < mainFr.halfWidth + 5.5) {
+            return proj;
+          }
         }
       }
-    } else if (segmentId === 'upper_branch') {
-      if (s >= branch.totalLength - 24) {
-        const upperFr = this.sampleAt(s, null, 'upper_branch');
+    } else {
+      const branch = this.segments[segmentId];
+      if (!branch || branch.isLoop) return null;
+      const side = branch.side || 1;
+      if (s >= branch.totalLength - 26) {
+        const upperFr = this.sampleAt(s, null, branch.id);
         const carWorld = upperFr.center.clone().addScaledVector(upperFr.right, lateralOffset);
-        const proj = this.projectWorldPointToSegment('main', carWorld, 3.5);
-        if (proj && (s >= branch.totalLength - 4 || lateralOffset < -upperFr.halfWidth + 2.6)) {
+        const proj = this.projectWorldPointToSegment('main', carWorld, side * 3.5);
+        const steerToMain =
+          side > 0
+            ? lateralOffset < -upperFr.halfWidth + 2.6
+            : lateralOffset > upperFr.halfWidth - 2.6;
+        if (proj && (s >= branch.totalLength - 4 || steerToMain)) {
           return proj;
         }
       }
