@@ -41,7 +41,8 @@ export class PlayerCar {
     this.gripStat = 0.85;
     this.massKg = 1450;
 
-    // Spline-space & vehicle state
+    // Spline-space & multi-level track state
+    this.segmentId = 'main';
     this.trackS = 0;
     this.lateralOffset = 1.8;
     this.headingErr = 0;
@@ -120,7 +121,8 @@ export class PlayerCar {
     this.massKg = massByShape[carSpec.shape] || 1380;
   }
 
-  reset(initialSpeedKmh = 45, initialLateral = 1.8, initialS = 0) {
+  reset(initialSpeedKmh = 45, initialLateral = 1.8, initialS = 0, initialSegmentId = 'main') {
+    this.segmentId = initialSegmentId;
     this.trackS = initialS;
     this.lateralOffset = initialLateral;
     this.headingErr = 0;
@@ -195,7 +197,8 @@ export class PlayerCar {
       this.lateralOffset,
       this.headingErr + this.spinAngle,
       this.group.position,
-      this._tmpQuat
+      this._tmpQuat,
+      this.segmentId
     );
     const verticalOffset = this.airY + Math.max(-0.28, this.suspBounceY);
     this.group.position.addScaledVector(frame.up, verticalOffset);
@@ -204,9 +207,9 @@ export class PlayerCar {
     this.rightDir.copy(frame.right);
     this.upDir.copy(frame.up);
 
-    // Update projected ground shadow beneath the car (on road or on top of tunnel roof)
-    const overGap = Boolean(trackSystem.getGapAt(this.trackS));
-    const tunnelHere = trackSystem.getTunnelAt(this.trackS);
+    // Update projected ground shadow beneath the car (on active road or on top of tunnel roof)
+    const overGap = Boolean(trackSystem.getGapAt(this.trackS, this.segmentId));
+    const tunnelHere = trackSystem.getTunnelAt(this.trackS, this.segmentId);
     const roofShadow = Boolean(tunnelHere && (this.onTunnelRoof || this.airY >= TUNNEL_ROOF_Y - 1.2));
     if (this.airShadow) {
       this.airShadow.visible = this.group.visible && !overGap;
@@ -216,7 +219,8 @@ export class PlayerCar {
           this.lateralOffset,
           this.headingErr + this.spinAngle,
           this._shadowPos,
-          this._shadowQuat
+          this._shadowQuat,
+          this.segmentId
         );
         const shadowBaseY = roofShadow ? TUNNEL_ROOF_Y + 0.06 : 0.06;
         this.airShadow.position.copy(this._shadowPos).addScaledVector(frame.up, shadowBaseY);
@@ -236,7 +240,7 @@ export class PlayerCar {
     if (this.oilSlipTimer > 0) this.oilSlipTimer = Math.max(0, this.oilSlipTimer - dt);
     if (this.barrierCooldown > 0) this.barrierCooldown = Math.max(0, this.barrierCooldown - dt);
 
-    const frame = trackSystem ? trackSystem.sampleAt(this.trackS) : null;
+    const frame = trackSystem ? trackSystem.sampleAt(this.trackS, null, this.segmentId) : null;
     const curvature = frame ? frame.curvature : 0;
     const bankAngle = frame ? frame.bankAngle : 0;
     const slope = frame ? frame.forward.y : 0;
@@ -380,24 +384,34 @@ export class PlayerCar {
       }
     }
 
-    // Advance along closed spline track
+    // Advance along active track segment & handle split-level forks / merges
     const forwardStep = speedMs * dt;
+    let routeChanged = null;
     if (trackSystem) {
-      this.trackS = trackSystem.wrapS(this.trackS + forwardStep);
+      this.trackS = trackSystem.wrapS(this.trackS + forwardStep, this.segmentId);
+      if (!this.isAirborne && !this.onTunnelRoof) {
+        const fork = trackSystem.checkForkOrMerge(this.segmentId, this.trackS, this.lateralOffset);
+        if (fork && fork.segmentId !== this.segmentId) {
+          this.segmentId = fork.segmentId;
+          this.trackS = fork.s;
+          this.lateralOffset = fork.lateralOffset;
+          routeChanged = fork.segmentId;
+        }
+      }
     } else {
       this.group.position.z -= forwardStep;
     }
 
-    // --- JUMP RAMP, AIRBORNE & LANDING PHYSICS ---
+    // --- JUMP RAMP, AIRBORNE & MULTI-LEVEL 3D LANDING PHYSICS ---
     let jumpLaunched = null;
     let landingInfo = null;
     let fellInGap = null;
 
-    const gapHere = trackSystem ? trackSystem.getGapAt(this.trackS) : null;
-    const tunnelHere = trackSystem ? trackSystem.getTunnelAt(this.trackS) : null;
+    const gapHere = trackSystem ? trackSystem.getGapAt(this.trackS, this.segmentId) : null;
+    const tunnelHere = trackSystem ? trackSystem.getTunnelAt(this.trackS, this.segmentId) : null;
     const rampHit =
       trackSystem && rampManager
-        ? rampManager.getRampAt(this.trackS, this.lateralOffset, trackSystem)
+        ? rampManager.getRampAt(this.trackS, this.lateralOffset, trackSystem, this.segmentId)
         : null;
 
     if (!this.isAirborne) {
@@ -483,15 +497,59 @@ export class PlayerCar {
         );
       }
 
+      // Check true 3D multi-level landing surface across lower roads, upper flyovers & tunnel roofs
+      const curFr = trackSystem ? trackSystem.sampleAt(this.trackS, null, this.segmentId) : null;
+      let multiSurface = null;
+      if (trackSystem && curFr && this.airTime > 0.16 && this.verticalVel <= 1.5) {
+        const predWorldPos = curFr.center
+          .clone()
+          .addScaledVector(curFr.right, this.lateralOffset)
+          .addScaledVector(curFr.up, this.airY);
+        multiSurface = trackSystem.findLandingSurface3D(
+          predWorldPos,
+          this.segmentId,
+          this.trackS,
+          this.airY,
+          rampManager
+        );
+      }
+
       const roofFloor =
         tunnelHere && (this.onTunnelRoof || this.airY >= TUNNEL_ROOF_Y - 1.2)
           ? TUNNEL_ROOF_Y
           : 0;
       const groundFloor = gapHere ? -4.5 : Math.max(roofFloor, rampHit ? rampHit.surfaceY : 0);
 
-      if (gapHere && this.airY <= -1.8) {
+      if (multiSurface && multiSurface.switchedLevel) {
+        // Road-to-road transfer (e.g. lower ramp -> upper elevated highway or upper -> lower road)!
+        const impactSpeed = Math.abs(this.verticalVel);
+        this.suspVelY = -Math.min(7.5, impactSpeed * 0.45);
+        this.suspBounceY = -0.2;
+        this.segmentId = multiSurface.segmentId;
+        this.trackS = multiSurface.s;
+        this.lateralOffset = multiSurface.lateralOffset;
+        this.onTunnelRoof = multiSurface.onTunnelRoof;
+        this.nitro = Math.min(100, this.nitro + 18);
+        landingInfo = {
+          airTime: this.airTime,
+          barrelRolls: this.barrelRolls,
+          isPerfect: true,
+          impactSpeed,
+          landedOnTunnelRoof: multiSurface.onTunnelRoof,
+          switchedLevel: multiSurface.segmentId,
+        };
+        this.airY = multiSurface.relAirY;
+        this.verticalVel = 0;
+        this.isAirborne = false;
+        this.airTime = 0;
+        this.airPitch = 0;
+        this.airRoll = 0;
+        this.airRollVel = 0;
+        this.barrelRolls = 0;
+        this.activeRamp = null;
+      } else if (gapHere && this.airY <= -1.8) {
         fellInGap = { gap: gapHere };
-        this.trackS = trackSystem.wrapS(gapHere.endS + 4.5);
+        this.trackS = trackSystem.wrapS(gapHere.endS + 4.5, this.segmentId);
         this.airY = 0.2;
         this.verticalVel = 0;
         this.isAirborne = false;
@@ -598,6 +656,8 @@ export class PlayerCar {
 
     return {
       distanceDelta: forwardStep,
+      segmentId: this.segmentId,
+      routeChanged,
       trackS: this.trackS,
       lateralOffset: this.lateralOffset,
       airY: this.airY,

@@ -1,6 +1,7 @@
 /**
- * Lightweight vector circuit Mini-Map rendering the actual closed-loop track geometry,
- * start/finish line, checkpoints, 5 AI opponent dots, and directional player marker.
+ * Multi-level vector circuit Mini-Map rendering main closed-loop road,
+ * elevated overpass/bridge sections, upper split-level flyover branches,
+ * checkpoints, 5 AI opponent dots, and directional player marker.
  */
 export function MiniMap({ minimap }) {
   if (!minimap || !minimap.points || minimap.points.length < 3) return null;
@@ -10,31 +11,101 @@ export function MiniMap({ minimap }) {
   const pathData =
     minimap.points.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${toSvg(pt)}`).join(' ') + ' Z';
 
+  // Extract elevated overpass/bridge spans from main track for clear visual layering
+  const elevatedSpans = [];
+  let currentSpan = [];
+  minimap.points.forEach((pt, idx) => {
+    const isElevated = pt.zone === 'overpass' || pt.zone === 'bridge' || (pt.elev || 0) >= 8;
+    if (isElevated) {
+      currentSpan.push(pt);
+    } else if (currentSpan.length > 0) {
+      if (currentSpan.length >= 2) elevatedSpans.push(currentSpan);
+      currentSpan = [];
+    }
+    if (idx === minimap.points.length - 1 && currentSpan.length >= 2) {
+      elevatedSpans.push(currentSpan);
+    }
+  });
+
   const px = minimap.player.x * size;
   const py = minimap.player.y * size;
   const deg = (minimap.player.angle * 180) / Math.PI;
+  const isUpperRoute = minimap.playerSegment === 'upper_branch';
 
   return (
-    <div className="hud-minimap-box" aria-label="Track Mini-Map">
+    <div className="hud-minimap-box" aria-label="Multi-Level Track Mini-Map">
       <svg viewBox={`0 0 ${size} ${size}`} className="hud-minimap-svg">
-        {/* Outer track border */}
+        {/* Main lower/surface road casing */}
         <path
           d={pathData}
           fill="none"
-          stroke="rgba(15, 23, 42, 0.9)"
-          strokeWidth="8.5"
+          stroke="rgba(15, 23, 42, 0.92)"
+          strokeWidth="8.2"
           strokeLinejoin="round"
           strokeLinecap="round"
         />
-        {/* Inner asphalt path */}
         <path
           d={pathData}
           fill="none"
-          stroke="rgba(226, 232, 240, 0.8)"
-          strokeWidth="4.5"
+          stroke="rgba(148, 163, 184, 0.72)"
+          strokeWidth="4.2"
           strokeLinejoin="round"
           strokeLinecap="round"
         />
+
+        {/* Upper split-level flyover branches (cyan/amber highlight) */}
+        {minimap.branches?.map((branch) => {
+          if (!branch.points || branch.points.length < 2) return null;
+          const bPath = branch.points
+            .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${toSvg(pt)}`)
+            .join(' ');
+          return (
+            <g key={branch.id}>
+              <path
+                d={bPath}
+                fill="none"
+                stroke="rgba(2, 6, 23, 0.95)"
+                strokeWidth="7.4"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+              <path
+                d={bPath}
+                fill="none"
+                stroke="#38bdf8"
+                strokeWidth="3.6"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                strokeDasharray="6 2.5"
+              />
+            </g>
+          );
+        })}
+
+        {/* Main track elevated overpasses & bridges drawn ABOVE surface road */}
+        {elevatedSpans.map((span, idx) => {
+          const ePath = span.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${toSvg(pt)}`).join(' ');
+          return (
+            <g key={`elev-${idx}`}>
+              <path
+                d={ePath}
+                fill="none"
+                stroke="rgba(15, 23, 42, 0.96)"
+                strokeWidth="7.8"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+              <path
+                d={ePath}
+                fill="none"
+                stroke="#e2e8f0"
+                strokeWidth="4.2"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            </g>
+          );
+        })}
 
         {/* Checkpoint dots */}
         {minimap.checkpoints?.map((cp, idx) => (
@@ -44,6 +115,8 @@ export function MiniMap({ minimap }) {
             cy={cp.y * size}
             r="2.4"
             fill="#38bdf8"
+            stroke="#0f172a"
+            strokeWidth="0.8"
           />
         ))}
 
@@ -67,10 +140,10 @@ export function MiniMap({ minimap }) {
             key={rival.id}
             cx={rival.x * size}
             cy={rival.y * size}
-            r="3.4"
+            r="3.2"
             fill={rival.color || '#ef4444'}
-            stroke="#0f172a"
-            strokeWidth="1.2"
+            stroke={rival.segmentId === 'upper_branch' ? '#38bdf8' : '#0f172a'}
+            strokeWidth="1.3"
           />
         ))}
 
@@ -78,7 +151,7 @@ export function MiniMap({ minimap }) {
         <g transform={`translate(${px.toFixed(1)}, ${py.toFixed(1)}) rotate(${deg.toFixed(1)})`}>
           <polygon
             points="0,-6 4.8,4.5 0,2 -4.8,4.5"
-            fill="#22c55e"
+            fill={isUpperRoute ? '#38bdf8' : '#22c55e'}
             stroke="#ffffff"
             strokeWidth="1.2"
           />

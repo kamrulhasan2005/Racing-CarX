@@ -9,12 +9,10 @@ function createRampSurfaceTexture(accentHex = '#38bdf8', label = 'JUMP') {
   ctx.fillStyle = '#1e293b';
   ctx.fillRect(0, 0, 256, 512);
 
-  // Side hazard borders
   ctx.fillStyle = accentHex;
   ctx.fillRect(0, 0, 18, 512);
   ctx.fillRect(238, 0, 18, 512);
 
-  // Glowing forward launch chevrons
   ctx.strokeStyle = accentHex;
   ctx.lineWidth = 14;
   ctx.lineCap = 'round';
@@ -39,9 +37,8 @@ function createRampSurfaceTexture(accentHex = '#38bdf8', label = 'JUMP') {
 }
 
 /**
- * Generates and renders all 7 Asphalt-style jump ramp types along 3D winding circuits
- * (no vertical loops or corkscrews): small, mega, hill, curved barrel-roll, double,
- * elevated bridge-gap, and mountain cliff ramps.
+ * Generates and renders multi-level Asphalt-style jump ramps across BOTH 'main' and 'upper_branch':
+ * small, mega, hill, curved barrel-roll, double split, bridge-gap, cliff, and lower-to-upper road ramps.
  */
 export class RampManager {
   constructor(scene) {
@@ -72,7 +69,8 @@ export class RampManager {
     const goldTex = createRampSurfaceTexture('#facc15', 'JUMP');
     const barrelTex = createRampSurfaceTexture('#f97316', 'ROLL');
     const bridgeTex = createRampSurfaceTexture('#38bdf8', 'GAP');
-    this.sharedTextures.push(cyanTex, goldTex, barrelTex, bridgeTex);
+    const upperTex = createRampSurfaceTexture('#4ade80', 'UPPER');
+    this.sharedTextures.push(cyanTex, goldTex, barrelTex, bridgeTex, upperTex);
 
     this.mats = {
       small: this.trackMat(new THREE.MeshBasicMaterial({ map: goldTex })),
@@ -81,6 +79,7 @@ export class RampManager {
       curved: this.trackMat(new THREE.MeshBasicMaterial({ map: barrelTex })),
       bridge: this.trackMat(new THREE.MeshBasicMaterial({ map: bridgeTex })),
       cliff: this.trackMat(new THREE.MeshBasicMaterial({ map: cyanTex })),
+      upper: this.trackMat(new THREE.MeshBasicMaterial({ map: upperTex })),
       side: this.trackMat(new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.65, roughness: 0.35 })),
       rail: this.trackMat(new THREE.MeshBasicMaterial({ color: '#38bdf8' })),
       barrelRail: this.trackMat(new THREE.MeshBasicMaterial({ color: '#f97316' })),
@@ -93,15 +92,16 @@ export class RampManager {
 
     const L = trackSystem.totalLength;
     const isNearGap = (s) =>
-      trackSystem.gaps.some((g) => Math.abs(trackSystem.signedDeltaS(g.startS, s)) < 45);
+      trackSystem.gaps.some((g) => Math.abs(trackSystem.signedDeltaS(g.startS, s, 'main')) < 45);
 
-    // 1. Place Elevated Bridge Gap Ramps immediately before every Track Gap
+    // 1. Bridge Gap Ramps immediately before every Track Gap on 'main'
     for (const gap of trackSystem.gaps) {
       const length = 13.5;
-      const sEnd = trackSystem.wrapS(gap.startS + 0.5);
-      const sStart = trackSystem.wrapS(sEnd - length);
-      const midFr = trackSystem.sampleAt(sEnd - length * 0.5);
+      const sEnd = trackSystem.wrapS(gap.startS + 0.5, 'main');
+      const sStart = trackSystem.wrapS(sEnd - length, 'main');
+      const midFr = trackSystem.sampleAt(sEnd - length * 0.5, null, 'main');
       this.addRamp({
+        segmentId: 'main',
         type: 'bridge',
         sStart,
         sEnd,
@@ -115,14 +115,53 @@ export class RampManager {
       });
     }
 
-    // 2. Place remaining ramp varieties along clear, non-tunnel, non-gap sections
+    // 2. Road-to-Upper Transfer Ramp along 'main' (launches from split throat onto rising 'upper_branch')
+    const branch = trackSystem.segments.upper_branch;
+    if (branch) {
+      const targetS = trackSystem.wrapS(branch.splitS + 32, 'main');
+      const fr = trackSystem.sampleAt(targetS, null, 'main');
+      if (fr.zone !== 'tunnel') {
+        this.addRamp({
+          segmentId: 'main',
+          type: 'upper',
+          sStart: trackSystem.wrapS(targetS - 14, 'main'),
+          sEnd: targetS,
+          length: 14.0,
+          height: 3.9,
+          latCenter: -1.4,
+          halfWidth: 2.35,
+          boost: 1.18,
+          barrelRollDir: 0,
+          trackSystem,
+        });
+      }
+
+      // 3. Elevated ramps right ON 'upper_branch' (barrel roll + mega launch high over the world!)
+      const brMid = branch.totalLength * 0.45;
+      this.addRamp({
+        segmentId: 'upper_branch',
+        type: 'curved',
+        sStart: brMid,
+        sEnd: brMid + 11.5,
+        length: 11.5,
+        height: 2.8,
+        latCenter: 0,
+        halfWidth: 2.6,
+        boost: 1.24,
+        barrelRollDir: 1,
+        trackSystem,
+      });
+    }
+
+    // 4. Ramps distributed cleanly along 'main' non-tunnel / non-gap sections
     const rampCycle = ['small', 'curved', 'mega', 'hill', 'double', 'cliff'];
     let cycleIdx = 0;
-    const step = Math.max(150, (L - 220) / 7);
+    const step = Math.max(195, (L - 260) / 6);
 
-    for (let s = 135; s < L - 90; s += step) {
-      const fr = trackSystem.sampleAt(s);
-      if (fr.zone === 'tunnel' || isNearGap(s) || Math.abs(fr.curvature) > 0.015) {
+    for (let s = 140; s < L - 105; s += step) {
+      const fr = trackSystem.sampleAt(s, null, 'main');
+      const nearFork = branch && Math.abs(trackSystem.signedDeltaS(branch.splitS + 55, s, 'main')) < 55;
+      if (fr.zone === 'tunnel' || fr.zone === 'underpass' || isNearGap(s) || nearFork || Math.abs(fr.curvature) > 0.015) {
         continue;
       }
 
@@ -131,11 +170,11 @@ export class RampManager {
       const maxLat = Math.max(2.0, fr.halfWidth - 2.3);
 
       if (kind === 'double') {
-        // Twin side-by-side ramps: Left = flat mega jump, Right = curved barrel-roll ramp
         this.addRamp({
+          segmentId: 'main',
           type: 'mega',
-          sStart: trackSystem.wrapS(s),
-          sEnd: trackSystem.wrapS(s + 12.5),
+          sStart: trackSystem.wrapS(s, 'main'),
+          sEnd: trackSystem.wrapS(s + 12.5, 'main'),
           length: 12.5,
           height: 3.1,
           latCenter: -Math.min(2.6, maxLat),
@@ -145,9 +184,10 @@ export class RampManager {
           trackSystem,
         });
         this.addRamp({
+          segmentId: 'main',
           type: 'curved',
-          sStart: trackSystem.wrapS(s),
-          sEnd: trackSystem.wrapS(s + 12.0),
+          sStart: trackSystem.wrapS(s, 'main'),
+          sEnd: trackSystem.wrapS(s + 12.0, 'main'),
           length: 12.0,
           height: 2.85,
           latCenter: Math.min(2.6, maxLat),
@@ -158,9 +198,10 @@ export class RampManager {
         });
       } else if (kind === 'small') {
         this.addRamp({
+          segmentId: 'main',
           type: 'small',
-          sStart: trackSystem.wrapS(s),
-          sEnd: trackSystem.wrapS(s + 9.0),
+          sStart: trackSystem.wrapS(s, 'main'),
+          sEnd: trackSystem.wrapS(s + 9.0, 'main'),
           length: 9.0,
           height: 1.6,
           latCenter: (cycleIdx % 2 === 0 ? 1 : -1) * Math.min(2.2, maxLat * 0.6),
@@ -172,9 +213,10 @@ export class RampManager {
       } else if (kind === 'curved') {
         const dir = cycleIdx % 2 === 0 ? 1 : -1;
         this.addRamp({
+          segmentId: 'main',
           type: 'curved',
-          sStart: trackSystem.wrapS(s),
-          sEnd: trackSystem.wrapS(s + 11.5),
+          sStart: trackSystem.wrapS(s, 'main'),
+          sEnd: trackSystem.wrapS(s + 11.5, 'main'),
           length: 11.5,
           height: 2.8,
           latCenter: dir * Math.min(2.1, maxLat * 0.55),
@@ -185,9 +227,10 @@ export class RampManager {
         });
       } else if (kind === 'mega') {
         this.addRamp({
+          segmentId: 'main',
           type: 'mega',
-          sStart: trackSystem.wrapS(s),
-          sEnd: trackSystem.wrapS(s + 14.0),
+          sStart: trackSystem.wrapS(s, 'main'),
+          sEnd: trackSystem.wrapS(s + 14.0, 'main'),
           length: 14.0,
           height: 3.55,
           latCenter: 0,
@@ -198,9 +241,10 @@ export class RampManager {
         });
       } else if (kind === 'hill') {
         this.addRamp({
+          segmentId: 'main',
           type: 'hill',
-          sStart: trackSystem.wrapS(s),
-          sEnd: trackSystem.wrapS(s + 12.0),
+          sStart: trackSystem.wrapS(s, 'main'),
+          sEnd: trackSystem.wrapS(s + 12.0, 'main'),
           length: 12.0,
           height: 2.35,
           latCenter: 0,
@@ -210,11 +254,11 @@ export class RampManager {
           trackSystem,
         });
       } else {
-        // cliff ramp
         this.addRamp({
+          segmentId: 'main',
           type: 'cliff',
-          sStart: trackSystem.wrapS(s),
-          sEnd: trackSystem.wrapS(s + 12.5),
+          sStart: trackSystem.wrapS(s, 'main'),
+          sEnd: trackSystem.wrapS(s + 12.5, 'main'),
           length: 12.5,
           height: 3.15,
           latCenter: (cycleIdx % 2 === 0 ? -1 : 1) * Math.min(1.6, maxLat * 0.45),
@@ -227,7 +271,7 @@ export class RampManager {
     }
   }
 
-  addRamp({ type, sStart, sEnd, length, height, latCenter, halfWidth, boost, barrelRollDir, trackSystem }) {
+  addRamp({ segmentId = 'main', type, sStart, sEnd, length, height, latCenter, halfWidth, boost, barrelRollDir, trackSystem }) {
     const id = this.ramps.length;
     const slices = 10;
     const positions = [];
@@ -240,8 +284,8 @@ export class RampManager {
 
     for (let i = 0; i <= slices; i += 1) {
       const u = i / slices;
-      const s = trackSystem.wrapS(sStart + u * length);
-      const fr = trackSystem.getWorldTransform(s, latCenter, 0, tmpPos, tmpQuat);
+      const s = trackSystem.wrapS(sStart + u * length, segmentId);
+      const fr = trackSystem.getWorldTransform(s, latCenter, 0, tmpPos, tmpQuat, segmentId);
       const yLift =
         type === 'curved' ? height * Math.pow(u, 1.32) : height * Math.pow(u, 1.12);
       const twist = barrelRollDir !== 0 ? barrelRollDir * u * 0.38 : 0;
@@ -275,10 +319,8 @@ export class RampManager {
     deckGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     deckGeo.setIndex(indices);
 
-    const mesh = new THREE.Mesh(deckGeo, this.mats[type] || this.mats.mega);
-    this.rootGroup.add(mesh);
+    this.rootGroup.add(new THREE.Mesh(deckGeo, this.mats[type] || this.mats.mega));
 
-    // Side structural walls under the ramp so it sits solidly on the road
     const sideMat = this.mats.side;
     const railMat = barrelRollDir !== 0 ? this.mats.barrelRail : this.mats.rail;
     for (const side of [-1, 1]) {
@@ -286,8 +328,8 @@ export class RampManager {
       const sIdx = [];
       for (let i = 0; i <= slices; i += 1) {
         const u = i / slices;
-        const s = trackSystem.wrapS(sStart + u * length);
-        const fr = trackSystem.sampleAt(s);
+        const s = trackSystem.wrapS(sStart + u * length, segmentId);
+        const fr = trackSystem.sampleAt(s, null, segmentId);
         const yLift =
           type === 'curved' ? height * Math.pow(u, 1.32) : height * Math.pow(u, 1.12);
         const twist = barrelRollDir !== 0 ? barrelRollDir * u * 0.38 : 0;
@@ -310,8 +352,7 @@ export class RampManager {
       wallGeo.computeVertexNormals();
       this.rootGroup.add(new THREE.Mesh(wallGeo, sideMat));
 
-      // Glowing edge strip at launch lip
-      const endFr = trackSystem.getWorldTransform(sEnd, latCenter, 0, tmpPos, tmpQuat);
+      const endFr = trackSystem.getWorldTransform(sEnd, latCenter, 0, tmpPos, tmpQuat, segmentId);
       const lipGlow = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(0.18, 0.25, 1.4)),
         railMat
@@ -326,6 +367,7 @@ export class RampManager {
 
     this.ramps.push({
       id,
+      segmentId,
       type,
       sStart,
       sEnd,
@@ -339,12 +381,10 @@ export class RampManager {
     });
   }
 
-  /**
-   * Queries ramp surface height & slope angle at track coordinate (s, lateralOffset).
-   */
-  getRampAt(s, lateralOffset, trackSystem) {
+  getRampAt(s, lateralOffset, trackSystem, segmentId = 'main') {
     for (const ramp of this.ramps) {
-      const dsFromStart = trackSystem.signedDeltaS(ramp.sStart, s);
+      if (ramp.segmentId !== segmentId) continue;
+      const dsFromStart = trackSystem.signedDeltaS(ramp.sStart, s, segmentId);
       if (dsFromStart >= 0 && dsFromStart <= ramp.length) {
         if (Math.abs(lateralOffset - ramp.latCenter) <= ramp.halfWidth + 0.35) {
           const u = dsFromStart / ramp.length;
@@ -352,20 +392,15 @@ export class RampManager {
             ramp.type === 'curved'
               ? ramp.height * Math.pow(u, 1.32)
               : ramp.height * Math.pow(u, 1.12);
-          return {
-            ramp,
-            u,
-            surfaceY,
-            slopeAngle: ramp.slopeAngle,
-          };
+          return { ramp, u, surfaceY, slopeAngle: ramp.slopeAngle };
         }
       }
     }
     return null;
   }
 
-  getRamps() {
-    return this.ramps;
+  getRamps(segmentId = null) {
+    return segmentId ? this.ramps.filter((r) => r.segmentId === segmentId) : this.ramps;
   }
 
   clear() {

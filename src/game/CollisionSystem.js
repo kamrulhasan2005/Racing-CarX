@@ -1,6 +1,6 @@
 /**
- * Spline-space AABB collision, impact severity, obstacle/oil hazard, coin pickup,
- * and near-miss detection system.
+ * Multi-level 3D spline & height-aware collision, impact severity,
+ * obstacle/container/oil hazard, coin pickup, and near-miss detection.
  */
 export class CollisionSystem {
   constructor() {
@@ -9,6 +9,8 @@ export class CollisionSystem {
   }
 
   check({
+    playerSegmentId = 'main',
+    playerWorldPos = null,
     playerS,
     playerLat,
     playerAirY = 0,
@@ -20,13 +22,19 @@ export class CollisionSystem {
     onCoinCollect,
   }) {
     let trafficHit = null;
-    let obstacleHits = [];
+    const obstacleHits = [];
     let oilHit = false;
     let nearMissCount = 0;
     let coinsPicked = 0;
 
+    // 1. Traffic Vehicles (always on 'main'; strictly check vertical height separation!)
     for (const vehicle of trafficVehicles) {
-      const ds = trackSystem.signedDeltaS(playerS, vehicle.trackS);
+      if (playerWorldPos && Math.abs(playerWorldPos.y - vehicle.mesh.position.y) > vehicle.spec.height + 0.8) {
+        continue;
+      }
+      if (playerSegmentId !== 'main') continue;
+
+      const ds = trackSystem.signedDeltaS(playerS, vehicle.trackS, 'main');
       const dl = playerLat - vehicle.lateralOffset;
       const absDs = Math.abs(ds);
       const absDl = Math.abs(dl);
@@ -61,6 +69,7 @@ export class CollisionSystem {
       if (
         !vehicle.nearMissAwarded &&
         playerSpeedKmh > 75 &&
+        playerAirY < 1.5 &&
         absDs < sumL + 1.2 &&
         absDl < sumW + 1.35 &&
         ds >= -0.6
@@ -70,16 +79,21 @@ export class CollisionSystem {
       }
     }
 
+    // 2. Static & Knockable Obstacles (segmentId + true 3D height check!)
     for (const obs of obstacles) {
       if (obs.knocked || obs.hitCooldown > 0) continue;
-      const ds = trackSystem.signedDeltaS(playerS, obs.s);
+      if (obs.segmentId !== playerSegmentId) continue;
+      if (playerWorldPos && Math.abs(playerWorldPos.y - obs.mesh.position.y) > 2.4) continue;
+
+      const ds = trackSystem.signedDeltaS(playerS, obs.s, obs.segmentId);
       const dl = playerLat - obs.lateralOffset;
       const absDs = Math.abs(ds);
       const absDl = Math.abs(dl);
       const sumW = this.playerHalfW + obs.halfW;
       const sumL = this.playerHalfL + obs.halfL;
+      const maxHitAir = obs.type === 'container' ? 2.4 : 1.2;
 
-      if (absDl < sumW && absDs < sumL && playerAirY < 1.2) {
+      if (absDl < sumW && absDs < sumL && playerAirY < maxHitAir) {
         obs.hitCooldown = 0.7;
         if (obs.type === 'oil') {
           oilHit = true;
@@ -92,8 +106,8 @@ export class CollisionSystem {
             severity = playerSpeedKmh > 195 && !isGlancing ? 'medium' : 'light';
           } else if (obs.type === 'construction') {
             severity = playerSpeedKmh > 175 && !isGlancing ? 'heavy' : 'medium';
-          } else if (obs.type === 'roadblock') {
-            severity = playerSpeedKmh > 150 && !isGlancing ? 'heavy' : isGlancing ? 'medium' : 'medium';
+          } else if (obs.type === 'roadblock' || obs.type === 'container') {
+            severity = playerSpeedKmh > 145 && !isGlancing ? 'heavy' : 'medium';
           }
 
           obstacleHits.push({
@@ -105,8 +119,10 @@ export class CollisionSystem {
       }
     }
 
+    // 3. Gold Coins
     for (const coin of coins) {
-      const ds = Math.abs(trackSystem.signedDeltaS(playerS, coin.trackS));
+      if (playerSegmentId !== (coin.segmentId || 'main')) continue;
+      const ds = Math.abs(trackSystem.signedDeltaS(playerS, coin.trackS, playerSegmentId));
       const dl = Math.abs(playerLat - coin.lateralOffset);
       const dy = Math.abs(playerAirY - (coin.airY || 0));
       if (dl < this.playerHalfW + 0.8 && ds < this.playerHalfL + 0.85 && dy < 1.65) {

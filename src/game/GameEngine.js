@@ -633,12 +633,18 @@ export class GameEngine {
       totalLaps: this.totalLaps,
       bestLapSeconds: this.bestLapSeconds,
       trackLength: Math.round(this.trackSystem?.totalLength || 1800),
-      turnWarning: this.trackSystem?.getUpcomingTurnWarning(this.playerCar.trackS) || null,
+      turnWarning:
+        this.trackSystem?.getUpcomingTurnWarning(
+          this.playerCar.trackS,
+          this.playerCar.segmentId
+        ) || null,
       minimap: this.trackSystem
         ? {
             points: this.trackSystem.minimapPoints,
+            branches: this.trackSystem.minimapBranches || [],
             start: this.trackSystem.minimapStart,
             checkpoints: this.trackSystem.minimapCheckpoints,
+            playerSegment: this.playerCar.segmentId,
             player: { ...playerMinimap, angle: playerHeadingRad },
             rivals: this.gameMode === 'race' ? this.raceManager.getMinimapRacers() : [],
           }
@@ -730,7 +736,7 @@ export class GameEngine {
       this.playerCar.speedKmh = 78;
       this.playerCar.update(cruiseInput, dt, this.trackSystem);
 
-      const frame = this.trackSystem.sampleAt(this.playerCar.trackS);
+      const frame = this.trackSystem.sampleAt(this.playerCar.trackS, null, this.playerCar.segmentId);
       this.menuOrbitAngle += dt * 0.25;
       const behind = frame.forward.clone().multiplyScalar(-6.8);
       const side = frame.right.clone().multiplyScalar(Math.sin(this.menuOrbitAngle) * 4.2);
@@ -784,7 +790,7 @@ export class GameEngine {
           isNitroActive: false,
           isBraking: false,
         });
-        const frame = this.trackSystem.sampleAt(this.playerCar.trackS);
+        const frame = this.trackSystem.sampleAt(this.playerCar.trackS, null, this.playerCar.segmentId);
         this.sunLight.position.set(
           this.playerCar.position.x + 16,
           this.playerCar.position.y + 28,
@@ -794,11 +800,20 @@ export class GameEngine {
         this.cameraController.update(this.playerCar.position, 0, 0, dt, frame, false);
       } else {
         const prevS = this.playerCar.trackS;
+        const prevSegId = this.playerCar.segmentId;
         this.inputController.step(dt);
         const input = this.inputController.getInput();
         carState = this.playerCar.update(input, dt, this.trackSystem, this.rampManager);
         const L = this.trackSystem.totalLength;
-        const frame = this.trackSystem.sampleAt(this.playerCar.trackS);
+        const frame = this.trackSystem.sampleAt(this.playerCar.trackS, null, this.playerCar.segmentId);
+
+        if (carState.routeChanged) {
+          this.showBonusPopup(
+            carState.routeChanged === 'upper_branch'
+              ? 'UPPER FLYOVER ROUTE!'
+              : 'MERGED TO MAIN HIGHWAY'
+          );
+        }
 
         // Ramp launch, landing & gap recovery events
         if (carState.jumpLaunched) {
@@ -809,12 +824,27 @@ export class GameEngine {
           }
         }
         if (carState.landingInfo) {
-          const { airTime, barrelRolls, isPerfect, impactSpeed, landedOnTunnelRoof } =
-            carState.landingInfo;
+          const {
+            airTime,
+            barrelRolls,
+            isPerfect,
+            impactSpeed,
+            landedOnTunnelRoof,
+            switchedLevel,
+          } = carState.landingInfo;
           this.particleFX.emitLandingDust(this.playerCar.position, impactSpeed);
           this.audioManager.playLanding(isPerfect);
           this.cameraController.triggerShake(isPerfect ? 0.18 : 0.46, 0.25);
-          if (landedOnTunnelRoof) {
+          if (switchedLevel) {
+            const bonus = switchedLevel === 'upper_branch' ? 300 : 150;
+            this.scoreFloat += bonus;
+            this.runCoins += switchedLevel === 'upper_branch' ? 20 : 10;
+            this.showBonusPopup(
+              switchedLevel === 'upper_branch'
+                ? `UPPER DECK JUMP! +${bonus}`
+                : `LOWER ROAD DROP! +${bonus}`
+            );
+          } else if (landedOnTunnelRoof) {
             this.scoreFloat += 220;
             this.showBonusPopup('TUNNEL ROOF RUN! +220');
           } else if (barrelRolls > 0) {
@@ -851,11 +881,17 @@ export class GameEngine {
           this.nextCoinMilestone += 100;
         }
 
-        // Checkpoints & Lap transitions
+        // Checkpoints & Lap transitions (progress-normalized across multi-level routes)
+        const prevProgFrac = this.trackSystem.getProgressFraction(prevSegId, prevS);
+        const curProgFrac = this.trackSystem.getProgressFraction(
+          this.playerCar.segmentId,
+          this.playerCar.trackS
+        );
         const cps = this.trackSystem.checkpoints;
         if (this.nextCheckpointIdx < cps.length) {
           const cp = cps[this.nextCheckpointIdx];
-          if (prevS < cp.s && this.playerCar.trackS >= cp.s) {
+          const cpFrac = cp.s / Math.max(1, L);
+          if (prevProgFrac < cpFrac && curProgFrac >= cpFrac) {
             this.nextCheckpointIdx += 1;
             this.playerCar.nitro = Math.min(100, this.playerCar.nitro + 14);
             this.showBonusPopup(`CHECKPOINT ${this.nextCheckpointIdx}/${cps.length} · +NITRO`);
@@ -863,7 +899,12 @@ export class GameEngine {
           }
         }
 
-        if (prevS > L * 0.75 && this.playerCar.trackS < L * 0.25) {
+        if (
+          this.playerCar.segmentId === 'main' &&
+          prevSegId === 'main' &&
+          prevS > L * 0.75 &&
+          this.playerCar.trackS < L * 0.25
+        ) {
           const lapTime = this.elapsedSeconds - this.lapStartTime;
           if (lapTime > 5) {
             this.bestLapSeconds =
@@ -875,7 +916,7 @@ export class GameEngine {
 
           if (this.gameMode === 'race') {
             if (this.completedLaps >= this.totalLaps) {
-              const playerProg = this.completedLaps * L + this.playerCar.trackS;
+              const playerProg = this.completedLaps + curProgFrac;
               const finalPos = this.raceManager.getPlayerPosition(playerProg);
               this.racePos = finalPos;
               const podiumCoins = finalPos === 1 ? 850 : finalPos === 2 ? 550 : finalPos === 3 ? 380 : 180;
@@ -924,8 +965,9 @@ export class GameEngine {
             ? { spawnIntervalScale: 1.5, maxActive: 8 }
             : { spawnIntervalScale: 1.05, maxActive: 14 };
 
+        const equivMainS = curProgFrac * L;
         this.trafficManager.update(
-          this.playerCar.trackS,
+          equivMainS,
           difficultyDistance,
           dt,
           this.trackSystem,
@@ -934,12 +976,13 @@ export class GameEngine {
         const activeTraffic = this.trafficManager.getActiveVehicles();
         const activeObstacles = this.obstacleManager.getActiveObstacles();
         this.obstacleManager.update(dt);
-        this.coinManager.update(this.playerCar.trackS, activeTraffic, dt, this.trackSystem);
+        this.coinManager.update(equivMainS, activeTraffic, dt, this.trackSystem);
 
         if (this.gameMode === 'race' && !this.isGameOver) {
-          const playerTotalProg = this.completedLaps * L + this.playerCar.trackS;
+          const playerTotalProg = this.completedLaps + curProgFrac;
           this.raceManager.update(
             playerTotalProg,
+            this.playerCar.segmentId,
             this.playerCar.trackS,
             this.playerCar.lateralOffset,
             activeTraffic,
@@ -955,6 +998,8 @@ export class GameEngine {
           this.lastRacePos = this.racePos;
 
           const rivalHit = this.raceManager.checkRivalCollision(
+            this.playerCar.segmentId,
+            this.playerCar.position,
             this.playerCar.trackS,
             this.playerCar.lateralOffset,
             this.playerCar.airY,
@@ -986,6 +1031,8 @@ export class GameEngine {
 
         const activeCoins = this.coinManager.getActiveCoins();
         const collision = this.collisionSystem.check({
+          playerSegmentId: this.playerCar.segmentId,
+          playerWorldPos: this.playerCar.position,
           playerS: this.playerCar.trackS,
           playerLat: this.playerCar.lateralOffset,
           playerAirY: this.playerCar.airY,

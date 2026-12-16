@@ -1,172 +1,269 @@
 import * as THREE from 'three';
 
-const TRACK_SAMPLES = 640;
+const MAIN_SAMPLES = 720;
+const BRANCH_SAMPLES = 220;
+export const TUNNEL_ROOF_Y = 7.2;
 
 /**
- * Hand-crafted closed-loop 3D circuit blueprints.
- * Each point: { x, y, z, hw (halfWidth m), zone?: 'normal'|'bridge'|'tunnel'|'narrow' }
- * Every track passes through (0, 0, 95) -> (0, 0, 0) -> (0, 0, -120) so the 6-car grid
- * starts cleanly on a level straight aligned along -Z.
+ * Multi-level Asphalt 8 style closed-loop circuits with:
+ * - Physical 3D figure-8 overpass/underpass highway crossings (12m–15m clearance)
+ * - Split-level Upper Express Highway branches that fork, elevate above buildings/roads, and merge back
+ * - Bridges, illuminated tunnels, elevated turns, hill crests, deep dips, and jumpable bridge gaps
+ * - ZERO vertical 360 loops or corkscrews.
  */
 const TRACK_BLUEPRINTS = {
   coastal: {
-    name: 'Winding Coastal Highway',
+    name: 'Metropolis Bay Overpass',
     laps: 2,
-    gapFracs: [0.18],
+    gapFracs: [0.16],
     points: [
-      { x: 0, y: 0, z: 95, hw: 7.4 },
-      { x: 0, y: 0, z: 0, hw: 7.4 },
-      { x: 0, y: 2.0, z: -120, hw: 7.4 },
-      // Elevated coastal bridge (with jump gap)
-      { x: 32, y: 10.5, z: -245, hw: 6.0, zone: 'bridge' },
-      { x: 118, y: 11.0, z: -360, hw: 6.0, zone: 'bridge' },
-      // Cliffside climb into U-turn hairpin crest
-      { x: 235, y: 17.5, z: -420, hw: 6.8 },
-      { x: 325, y: 18.0, z: -345, hw: 6.6 },
-      { x: 295, y: 10.0, z: -225, hw: 6.8 },
-      // Deep coastal dip & fast ocean S-curves downhill
-      { x: 180, y: 2.5, z: -155, hw: 7.2 },
-      { x: 210, y: 6.0, z: -30, hw: 7.2 },
-      { x: 315, y: 1.5, z: 85, hw: 7.0 },
-      // Seaside cliff tunnel
-      { x: 280, y: 4.5, z: 225, hw: 6.0, zone: 'tunnel' },
-      { x: 165, y: 6.5, z: 300, hw: 6.0, zone: 'tunnel' },
-      // Narrow headland chicane back to coast straight
-      { x: 42, y: 3.0, z: 285, hw: 5.6, zone: 'narrow' },
-      { x: -35, y: 1.0, z: 205, hw: 6.8 },
+      { x: 0, y: 0, z: 165, hw: 7.6 },
+      { x: 0, y: 0, z: 95, hw: 7.6 },
+      { x: 0, y: 0, z: 0, hw: 7.6 },
+      { x: 0, y: 1.5, z: -135, hw: 7.6 },
+      // Elevated coastal suspension bridge (with jump gap)
+      { x: 38, y: 11.5, z: -265, hw: 6.2, zone: 'bridge' },
+      { x: 140, y: 13.0, z: -375, hw: 6.2, zone: 'bridge' },
+      // Elevated Turn 1 & Turn 2 high above cliff/city
+      { x: 265, y: 16.0, z: -410, hw: 6.8 },
+      { x: 350, y: 16.5, z: -305, hw: 6.6 },
+      { x: 295, y: 13.5, z: -195, hw: 6.8 },
+      // Descend into Lower Underpass & Tunnel passing UNDERNEATH the Overpass at (155, -10)
+      { x: 195, y: 3.5, z: -135, hw: 7.0 },
+      { x: 155, y: -0.5, z: -65, hw: 6.8, zone: 'tunnel' },
+      { x: 155, y: -1.0, z: -10, hw: 6.8, zone: 'underpass' },
+      { x: 165, y: -0.5, z: 85, hw: 7.0, zone: 'tunnel' },
+      { x: 190, y: 1.0, z: 195, hw: 7.2 },
+      // Climb wide onto the Upper-Level Overpass Highway crossing ABOVE (155, -10) at y = 13.5m!
+      { x: 290, y: 4.5, z: 245, hw: 7.0 },
+      { x: 365, y: 10.5, z: 150, hw: 6.8 },
+      { x: 325, y: 14.0, z: 25, hw: 6.8, zone: 'overpass' },
+      { x: 235, y: 14.0, z: -10, hw: 6.6, zone: 'bridge' },
+      { x: 155, y: 14.0, z: -10, hw: 6.6, zone: 'bridge' },
+      { x: 75, y: 12.5, z: -10, hw: 6.6, zone: 'overpass' },
+      // Descent loop back to main straight
+      { x: -48, y: 5.5, z: 38, hw: 6.8 },
+      { x: -65, y: 1.5, z: 135, hw: 7.2 },
     ],
+    branch: {
+      id: 'upper_branch',
+      label: 'Skyline Upper Flyover',
+      splitFrac: 0.44,
+      mergeFrac: 0.65,
+      midPoints: [
+        { x: 118, y: 12.0, z: -45, hw: 5.8, zone: 'overpass' },
+        { x: 115, y: 13.5, z: 45, hw: 5.8, zone: 'overpass' },
+        { x: 135, y: 11.5, z: 135, hw: 5.8, zone: 'bridge' },
+      ],
+    },
   },
 
   city: {
-    name: 'Modern City Racing Circuit',
+    name: 'Skyway Double-Deck Circuit',
     laps: 2,
-    gapFracs: [0.68],
+    gapFracs: [0.18],
     points: [
-      { x: 0, y: 0, z: 95, hw: 7.6 },
-      { x: 0, y: 0, z: 0, hw: 7.6 },
-      { x: 0, y: 0, z: -135, hw: 7.6 },
-      // Elevated city highway crest
-      { x: 55, y: 5.5, z: -240, hw: 7.4 },
-      { x: 175, y: 7.5, z: -275, hw: 7.4 },
-      // Technical S-chicane dip
-      { x: 265, y: 2.0, z: -200, hw: 6.4 },
-      { x: 215, y: 4.5, z: -95, hw: 6.4 },
-      { x: 305, y: 1.0, z: 10, hw: 6.8 },
-      // Underpass city tunnel deep dip
-      { x: 315, y: -4.2, z: 135, hw: 6.0, zone: 'tunnel' },
-      { x: 230, y: -3.5, z: 245, hw: 6.0, zone: 'tunnel' },
-      // Elevated urban overpass gap
-      { x: 115, y: 6.0, z: 290, hw: 6.8, zone: 'bridge' },
-      { x: 40, y: 5.5, z: 215, hw: 5.8, zone: 'bridge' },
-      { x: -65, y: 2.0, z: 245, hw: 6.8 },
-      { x: -115, y: 0.5, z: 175, hw: 7.2 },
-      { x: -42, y: 0, z: 120, hw: 7.4 },
+      { x: 0, y: 0, z: 165, hw: 7.8 },
+      { x: 0, y: 0, z: 95, hw: 7.8 },
+      { x: 0, y: 0, z: 0, hw: 7.8 },
+      { x: 0, y: 1.0, z: -140, hw: 7.8 },
+      // Urban sky-bridge above buildings (with jump gap)
+      { x: 48, y: 12.0, z: -260, hw: 6.4, zone: 'bridge' },
+      { x: 170, y: 13.5, z: -310, hw: 6.4, zone: 'bridge' },
+      // Elevated downtown turn & S-bend
+      { x: 280, y: 14.5, z: -235, hw: 6.8 },
+      { x: 255, y: 10.5, z: -120, hw: 6.8 },
+      // Lower city subway/underpass road crossing beneath overpass at (175, 25)
+      { x: 175, y: -2.0, z: -55, hw: 6.8, zone: 'tunnel' },
+      { x: 175, y: -2.5, z: 25, hw: 6.8, zone: 'underpass' },
+      { x: 195, y: -1.5, z: 130, hw: 7.0, zone: 'tunnel' },
+      { x: 245, y: 1.5, z: 235, hw: 7.2 },
+      // Climb onto Upper Downtown Highway crossing at y = 13m above (175, 25)
+      { x: 340, y: 8.5, z: 195, hw: 6.8 },
+      { x: 335, y: 13.0, z: 75, hw: 6.6, zone: 'overpass' },
+      { x: 255, y: 13.0, z: 25, hw: 6.6, zone: 'bridge' },
+      { x: 175, y: 13.0, z: 25, hw: 6.6, zone: 'bridge' },
+      { x: 85, y: 11.0, z: 25, hw: 6.6, zone: 'overpass' },
+      { x: -55, y: 4.5, z: 65, hw: 7.0 },
+      { x: -65, y: 1.0, z: 155, hw: 7.4 },
     ],
+    branch: {
+      id: 'upper_branch',
+      label: 'Midtown Express Viaduct',
+      splitFrac: 0.42,
+      mergeFrac: 0.63,
+      midPoints: [
+        { x: 130, y: 11.5, z: -25, hw: 5.8, zone: 'overpass' },
+        { x: 130, y: 12.5, z: 65, hw: 5.8, zone: 'overpass' },
+        { x: 165, y: 10.0, z: 155, hw: 5.8, zone: 'bridge' },
+      ],
+    },
   },
 
   mountain: {
-    name: 'Mountain Racing Track',
+    name: 'Alpine Canyon Flyover',
     laps: 2,
-    gapFracs: [0.64],
+    gapFracs: [0.19],
     points: [
-      { x: 0, y: 0, z: 95, hw: 7.0 },
-      { x: 0, y: 0, z: 0, hw: 7.0 },
-      { x: 0, y: 3.5, z: -120, hw: 6.8 },
-      // Steep alpine ascent & switchback crests
-      { x: -45, y: 12.5, z: -235, hw: 6.4 },
-      { x: 45, y: 21.0, z: -335, hw: 6.2 },
-      { x: 155, y: 27.5, z: -395, hw: 6.2 },
-      // Tight mountain hairpin summit
-      { x: 255, y: 29.0, z: -340, hw: 6.0 },
-      { x: 230, y: 22.0, z: -225, hw: 6.0 },
-      // Carved mountain rock tunnel
-      { x: 135, y: 17.5, z: -150, hw: 5.8, zone: 'tunnel' },
-      { x: 185, y: 13.5, z: -35, hw: 5.8, zone: 'tunnel' },
-      // Fast downhill gorge bridge with jump gap
-      { x: 285, y: 11.5, z: 70, hw: 5.6, zone: 'bridge' },
-      { x: 255, y: 8.5, z: 195, hw: 5.6, zone: 'bridge' },
-      // Deep valley dip back to base straight
-      { x: 145, y: 1.5, z: 270, hw: 6.6 },
-      { x: 25, y: 3.5, z: 245, hw: 6.4 },
-      { x: -35, y: 0.5, z: 175, hw: 6.8 },
+      { x: 0, y: 0, z: 165, hw: 7.2 },
+      { x: 0, y: 0, z: 95, hw: 7.2 },
+      { x: 0, y: 0, z: 0, hw: 7.2 },
+      { x: 0, y: 4.5, z: -135, hw: 7.0 },
+      // Canyon bridge ascent (with gap)
+      { x: 35, y: 15.0, z: -265, hw: 6.0, zone: 'bridge' },
+      { x: 145, y: 21.0, z: -365, hw: 6.0, zone: 'bridge' },
+      // Summit switchback hairpins
+      { x: 270, y: 25.0, z: -380, hw: 6.4 },
+      { x: 335, y: 23.0, z: -275, hw: 6.4 },
+      // Descend into carved lower mountain gorge tunnel underpass at (175, -10)
+      { x: 235, y: 11.0, z: -185, hw: 6.4 },
+      { x: 175, y: 4.0, z: -85, hw: 6.2, zone: 'tunnel' },
+      { x: 175, y: 2.0, z: -10, hw: 6.4, zone: 'underpass' },
+      { x: 195, y: 2.5, z: 110, hw: 6.6 },
+      { x: 275, y: 6.5, z: 210, hw: 6.8 },
+      // Climb high ridge bridge crossing above gorge at y = 17.5m
+      { x: 355, y: 13.5, z: 120, hw: 6.4 },
+      { x: 310, y: 17.5, z: 15, hw: 6.2, zone: 'overpass' },
+      { x: 175, y: 17.5, z: -10, hw: 6.2, zone: 'bridge' },
+      { x: 65, y: 14.0, z: -5, hw: 6.4, zone: 'overpass' },
+      { x: -55, y: 6.0, z: 55, hw: 6.8 },
+      { x: -60, y: 1.5, z: 145, hw: 7.0 },
     ],
+    branch: {
+      id: 'upper_branch',
+      label: 'Cliffside Ridge Platform',
+      splitFrac: 0.45,
+      mergeFrac: 0.66,
+      midPoints: [
+        { x: 125, y: 14.5, z: -45, hw: 5.6, zone: 'overpass' },
+        { x: 125, y: 15.5, z: 55, hw: 5.6, zone: 'overpass' },
+        { x: 165, y: 12.5, z: 155, hw: 5.6, zone: 'bridge' },
+      ],
+    },
   },
 
   countryside: {
-    name: 'Countryside Racing Track',
+    name: 'Valley Viaduct Circuit',
     laps: 2,
-    gapFracs: [0.67],
+    gapFracs: [0.17],
     points: [
+      { x: 0, y: 0, z: 165, hw: 7.4 },
       { x: 0, y: 0, z: 95, hw: 7.4 },
       { x: 0, y: 0, z: 0, hw: 7.4 },
-      { x: 0, y: 1.5, z: -130, hw: 7.4 },
-      // Rolling green valley crests & dips
-      { x: -65, y: 6.5, z: -255, hw: 7.2 },
-      { x: -165, y: 8.0, z: -330, hw: 7.0 },
-      // U-turn around hilltop farm
-      { x: -275, y: 4.5, z: -265, hw: 6.8 },
-      { x: -260, y: 0.5, z: -140, hw: 6.8 },
-      // Flowing S-curves dip across meadow
-      { x: -155, y: 0.0, z: -70, hw: 7.2 },
-      { x: -210, y: 3.5, z: 50, hw: 7.0 },
-      // River bridge with jump gap
-      { x: -290, y: 7.0, z: 165, hw: 5.6, zone: 'bridge' },
-      { x: -235, y: 6.5, z: 270, hw: 5.6, zone: 'bridge' },
-      // Wide rural fast bend
-      { x: -115, y: 1.5, z: 300, hw: 7.2 },
-      { x: -15, y: 0.5, z: 240, hw: 6.4 },
-      { x: 35, y: 0, z: 165, hw: 7.2 },
+      { x: 0, y: 1.5, z: -135, hw: 7.4 },
+      // River valley bridge (with gap)
+      { x: 40, y: 10.5, z: -265, hw: 6.0, zone: 'bridge' },
+      { x: 150, y: 11.5, z: -365, hw: 6.0, zone: 'bridge' },
+      // Hilltop barn U-turn
+      { x: 275, y: 13.5, z: -355, hw: 6.8 },
+      { x: 325, y: 10.5, z: -235, hw: 6.8 },
+      // Lower valley road & stone underpass at (170, 0)
+      { x: 210, y: 2.5, z: -135, hw: 7.0 },
+      { x: 170, y: 0.0, z: -55, hw: 6.8, zone: 'tunnel' },
+      { x: 170, y: 0.0, z: 0, hw: 6.8, zone: 'underpass' },
+      { x: 185, y: 0.5, z: 110, hw: 7.2 },
+      { x: 270, y: 2.5, z: 215, hw: 7.2 },
+      // Upper viaduct bridge passing over valley underpass at y = 13m
+      { x: 345, y: 8.0, z: 130, hw: 6.6 },
+      { x: 300, y: 13.0, z: 15, hw: 6.4, zone: 'overpass' },
+      { x: 170, y: 13.0, z: 0, hw: 6.4, zone: 'bridge' },
+      { x: 65, y: 10.5, z: 10, hw: 6.6, zone: 'overpass' },
+      { x: -55, y: 3.5, z: 65, hw: 7.0 },
+      { x: -58, y: 1.0, z: 150, hw: 7.2 },
     ],
+    branch: {
+      id: 'upper_branch',
+      label: 'Hilltop Stone Viaduct',
+      splitFrac: 0.44,
+      mergeFrac: 0.64,
+      midPoints: [
+        { x: 125, y: 11.5, z: -30, hw: 5.6, zone: 'overpass' },
+        { x: 125, y: 12.5, z: 55, hw: 5.6, zone: 'overpass' },
+        { x: 165, y: 10.0, z: 150, hw: 5.6, zone: 'bridge' },
+      ],
+    },
   },
 
   circuit: {
-    name: 'Pro GP Circuit',
+    name: 'Apex Multi-Tier GP',
     laps: 2,
-    gapFracs: [0.62],
+    gapFracs: [0.18],
     points: [
+      { x: 0, y: 0, z: 165, hw: 8.2 },
       { x: 0, y: 0, z: 95, hw: 8.2 },
       { x: 0, y: 0, z: 0, hw: 8.2 },
-      { x: 0, y: 0, z: -160, hw: 8.2 },
-      // Turn 1-2 banked parabolic crest
-      { x: 65, y: 4.0, z: -290, hw: 8.0 },
-      { x: 205, y: 7.0, z: -340, hw: 7.8 },
-      // Double hairpin technical dip
-      { x: 325, y: 3.5, z: -270, hw: 7.2 },
-      { x: 295, y: 0.5, z: -155, hw: 7.2 },
-      { x: 185, y: 2.0, z: -115, hw: 7.2 },
-      { x: 170, y: 1.5, z: -5, hw: 6.8 },
-      // Elevated jump bridge & under-grandstand tunnel
-      { x: 275, y: 5.5, z: 70, hw: 6.4, zone: 'bridge' },
-      { x: 310, y: -2.0, z: 185, hw: 6.6, zone: 'tunnel' },
-      { x: 215, y: -1.5, z: 285, hw: 7.4 },
-      // High-speed banked parabola onto main pit straight
-      { x: 85, y: 2.5, z: 305, hw: 8.0 },
-      { x: -45, y: 1.0, z: 225, hw: 8.0 },
-      { x: -30, y: 0, z: 145, hw: 8.2 },
+      { x: 0, y: 0.5, z: -155, hw: 8.2 },
+      // High-speed banked sky-deck bridge (with jump gap)
+      { x: 48, y: 11.5, z: -280, hw: 7.0, zone: 'bridge' },
+      { x: 175, y: 13.5, z: -355, hw: 7.0, zone: 'bridge' },
+      // Parabolic double-apex arena turns
+      { x: 300, y: 14.5, z: -310, hw: 7.4 },
+      { x: 325, y: 10.5, z: -185, hw: 7.4 },
+      // Lower GP pit underpass tunnel below Turn-9 flyover at (175, 10)
+      { x: 205, y: 1.5, z: -105, hw: 7.2 },
+      { x: 175, y: -1.5, z: -40, hw: 7.0, zone: 'tunnel' },
+      { x: 175, y: -1.5, z: 10, hw: 7.0, zone: 'underpass' },
+      { x: 190, y: 0.0, z: 125, hw: 7.4 },
+      { x: 275, y: 2.5, z: 225, hw: 7.6 },
+      // Upper GP Grandstand Overpass crossing at y = 13.5m above (175, 10)
+      { x: 350, y: 8.5, z: 135, hw: 7.0 },
+      { x: 305, y: 13.5, z: 20, hw: 6.8, zone: 'overpass' },
+      { x: 175, y: 13.5, z: 10, hw: 6.8, zone: 'bridge' },
+      { x: 70, y: 11.0, z: 15, hw: 7.0, zone: 'overpass' },
+      { x: -55, y: 3.5, z: 65, hw: 7.4 },
+      { x: -58, y: 0.5, z: 155, hw: 7.8 },
     ],
+    branch: {
+      id: 'upper_branch',
+      label: 'GP Upper Sky-Deck',
+      splitFrac: 0.43,
+      mergeFrac: 0.64,
+      midPoints: [
+        { x: 128, y: 12.0, z: -25, hw: 6.0, zone: 'overpass' },
+        { x: 128, y: 13.0, z: 65, hw: 6.0, zone: 'overpass' },
+        { x: 168, y: 10.5, z: 165, hw: 6.0, zone: 'bridge' },
+      ],
+    },
   },
 
   bridge: {
-    name: 'Grand Suspension Circuit',
+    name: 'Grand Harbor Double-Deck',
     laps: 2,
-    gapFracs: [0.22, 0.72],
+    gapFracs: [0.17],
     points: [
-      { x: 0, y: 4.0, z: 95, hw: 7.2, zone: 'bridge' },
-      { x: 0, y: 4.0, z: 0, hw: 7.2, zone: 'bridge' },
-      { x: 0, y: 6.5, z: -150, hw: 7.2, zone: 'bridge' },
-      { x: 45, y: 10.0, z: -285, hw: 6.6, zone: 'bridge' },
-      { x: 165, y: 11.0, z: -365, hw: 6.6, zone: 'bridge' },
-      // Harbor island dip
-      { x: 295, y: 3.5, z: -315, hw: 7.0 },
-      { x: 325, y: 1.5, z: -185, hw: 7.0 },
-      { x: 225, y: 2.5, z: -90, hw: 6.8 },
-      { x: 275, y: 4.0, z: 45, hw: 6.4 },
-      // Cross-bay return bridge with jump gap
-      { x: 245, y: 8.5, z: 195, hw: 5.8, zone: 'bridge' },
-      { x: 135, y: 8.0, z: 285, hw: 5.8, zone: 'bridge' },
-      { x: 10, y: 2.0, z: 265, hw: 6.8 },
-      { x: -45, y: 3.5, z: 175, hw: 7.0 },
+      { x: 0, y: 4.0, z: 165, hw: 7.4, zone: 'bridge' },
+      { x: 0, y: 4.0, z: 95, hw: 7.4, zone: 'bridge' },
+      { x: 0, y: 4.0, z: 0, hw: 7.4, zone: 'bridge' },
+      { x: 0, y: 6.5, z: -145, hw: 7.2, zone: 'bridge' },
+      // Upper suspension span (with gap)
+      { x: 45, y: 14.0, z: -275, hw: 6.4, zone: 'bridge' },
+      { x: 165, y: 15.5, z: -355, hw: 6.4, zone: 'bridge' },
+      { x: 295, y: 15.0, z: -305, hw: 6.8, zone: 'bridge' },
+      { x: 315, y: 10.5, z: -185, hw: 6.8 },
+      // Lower Harbor Deck crossing beneath Upper Span at (165, 5)
+      { x: 195, y: 2.0, z: -95, hw: 6.8, zone: 'bridge' },
+      { x: 165, y: 1.5, z: -5, hw: 6.8, zone: 'underpass' },
+      { x: 185, y: 2.0, z: 110, hw: 6.8, zone: 'bridge' },
+      { x: 270, y: 4.5, z: 215, hw: 6.8 },
+      // Upper Harbor Crossing at y = 14.5m above Lower Deck
+      { x: 345, y: 10.0, z: 125, hw: 6.4, zone: 'bridge' },
+      { x: 295, y: 14.5, z: 10, hw: 6.2, zone: 'bridge' },
+      { x: 165, y: 14.5, z: -5, hw: 6.2, zone: 'bridge' },
+      { x: 65, y: 12.0, z: 10, hw: 6.4, zone: 'bridge' },
+      { x: -55, y: 6.5, z: 75, hw: 6.8, zone: 'bridge' },
+      { x: -58, y: 4.0, z: 155, hw: 7.2, zone: 'bridge' },
     ],
+    branch: {
+      id: 'upper_branch',
+      label: 'Upper Suspension Span',
+      splitFrac: 0.43,
+      mergeFrac: 0.64,
+      midPoints: [
+        { x: 120, y: 13.5, z: -30, hw: 5.6, zone: 'bridge' },
+        { x: 120, y: 14.5, z: 60, hw: 5.6, zone: 'bridge' },
+        { x: 160, y: 12.0, z: 155, hw: 5.6, zone: 'bridge' },
+      ],
+    },
   },
 };
 
@@ -175,18 +272,19 @@ export function getTrackBlueprint(environmentId) {
 }
 
 /**
- * Parametric closed-loop 3D spline circuit with arc-length lookup, curvature, banking,
- * variable width, checkpoints, sharp-turn warnings, and mini-map projection.
+ * Multi-Level Overlapping & Branching 3D Spline Track Graph.
+ * Maintains distinct road segments ('main' + 'upper_branch') with exact 3D elevation,
+ * overpasses, underpasses, tunnels, bridges, gaps, and multi-level surface matching.
  */
-export const TUNNEL_ROOF_Y = 7.2;
-
 export class TrackSystem {
   constructor(environmentId = 'coastal') {
     this.environmentId = environmentId;
     const blueprint = getTrackBlueprint(environmentId);
     this.name = blueprint.name;
     this.defaultLaps = blueprint.laps || 2;
-    this.samples = [];
+
+    this.segments = {}; // segmentId -> { id, samples, totalLength, isLoop, splitS, mergeS, splitFrac, mergeFrac }
+    this.samples = []; // alias for main segment samples (compatibility)
     this.checkpoints = [];
     this.turnSigns = [];
     this.gaps = [];
@@ -196,32 +294,30 @@ export class TrackSystem {
     this.build(blueprint);
   }
 
-  build(blueprint) {
-    const pts = blueprint.points;
-    const nCtrl = pts.length;
+  buildSplineSegment({ id, points, isLoop, sampleCount, totalMainLength, splitFrac = 0, mergeFrac = 1 }) {
+    const nCtrl = points.length;
     const curve = new THREE.CatmullRomCurve3(
-      pts.map((p) => new THREE.Vector3(p.x, p.y, p.z)),
-      true,
+      points.map((p) => new THREE.Vector3(p.x, p.y, p.z)),
+      isLoop,
       'centripetal',
       0.5
     );
 
-    // Build dense raw LUT for uniform arc-length resampling
-    const denseCount = 2400;
+    const denseCount = sampleCount * 4;
     const densePts = curve.getPoints(denseCount);
     const cumLen = new Float64Array(denseCount + 1);
     cumLen[0] = 0;
     for (let i = 1; i <= denseCount; i += 1) {
       cumLen[i] = cumLen[i - 1] + densePts[i].distanceTo(densePts[i - 1]);
     }
-    this.totalLength = cumLen[denseCount];
+    const segLength = cumLen[denseCount];
 
     const worldUp = new THREE.Vector3(0, 1, 0);
     const rawFrames = [];
 
     let denseIdx = 0;
-    for (let i = 0; i < TRACK_SAMPLES; i += 1) {
-      const targetS = (i / TRACK_SAMPLES) * this.totalLength;
+    for (let i = 0; i < sampleCount; i += 1) {
+      const targetS = (i / (isLoop ? sampleCount : sampleCount - 1)) * segLength;
       while (denseIdx < denseCount - 1 && cumLen[denseIdx + 1] < targetS) {
         denseIdx += 1;
       }
@@ -232,17 +328,17 @@ export class TrackSystem {
       const center = curve.getPointAt(u);
       const tangent = curve.getTangentAt(u).normalize();
 
-      // Interpolate half-width and zone from nearest control segment
-      const ctrlF = u * nCtrl;
-      const c0 = Math.floor(ctrlF) % nCtrl;
-      const c1 = (c0 + 1) % nCtrl;
+      const ctrlF = u * (isLoop ? nCtrl : nCtrl - 1);
+      const c0 = Math.min(nCtrl - 1, Math.floor(ctrlF));
+      const c1 = isLoop ? (c0 + 1) % nCtrl : Math.min(nCtrl - 1, c0 + 1);
       const cf = ctrlF - Math.floor(ctrlF);
       const smoothCf = cf * cf * (3 - 2 * cf);
-      const halfWidth = THREE.MathUtils.lerp(pts[c0].hw, pts[c1].hw, smoothCf);
-      const zone = cf < 0.5 ? pts[c0].zone || 'normal' : pts[c1].zone || 'normal';
+      const halfWidth = THREE.MathUtils.lerp(points[c0].hw, points[c1].hw, smoothCf);
+      const zone = cf < 0.5 ? points[c0].zone || 'normal' : points[c1].zone || 'normal';
 
       rawFrames.push({
         s: targetS,
+        uSeg: targetS / Math.max(1, segLength),
         center,
         forward: tangent,
         halfWidth,
@@ -250,39 +346,42 @@ export class TrackSystem {
       });
     }
 
-    const ds = this.totalLength / TRACK_SAMPLES;
-
-    // Second pass: signed horizontal curvature & smooth banking
-    const rawCurv = new Float64Array(TRACK_SAMPLES);
-    for (let i = 0; i < TRACK_SAMPLES; i += 1) {
-      const prev = rawFrames[(i - 4 + TRACK_SAMPLES) % TRACK_SAMPLES].forward;
-      const next = rawFrames[(i + 4) % TRACK_SAMPLES].forward;
-      const span = 8 * ds;
-      // Positive curvature = turning RIGHT (clockwise when viewed from +Y)
-      const crossY = prev.x * next.z - prev.z * prev.x;
+    const ds = segLength / sampleCount;
+    const rawCurv = new Float64Array(sampleCount);
+    for (let i = 0; i < sampleCount; i += 1) {
+      const idxPrev = isLoop ? (i - 4 + sampleCount) % sampleCount : Math.max(0, i - 4);
+      const idxNext = isLoop ? (i + 4) % sampleCount : Math.min(sampleCount - 1, i + 4);
+      const prev = rawFrames[idxPrev].forward;
+      const next = rawFrames[idxNext].forward;
+      const span = Math.max(ds, (isLoop ? 8 : Math.max(1, idxNext - idxPrev)) * ds);
+      const crossY = prev.x * next.z - prev.z * next.x;
       rawCurv[i] = crossY / span;
     }
 
-    // Smooth curvature over 11-sample window for fluid camera/road banking
-    for (let i = 0; i < TRACK_SAMPLES; i += 1) {
+    const samples = [];
+    for (let i = 0; i < sampleCount; i += 1) {
       let curvSum = 0;
+      let count = 0;
       for (let k = -5; k <= 5; k += 1) {
-        curvSum += rawCurv[(i + k + TRACK_SAMPLES) % TRACK_SAMPLES];
+        const idx = isLoop ? (i + k + sampleCount) % sampleCount : i + k;
+        if (idx >= 0 && idx < sampleCount) {
+          curvSum += rawCurv[idx];
+          count += 1;
+        }
       }
-      const curvature = curvSum / 11;
-
+      const curvature = curvSum / Math.max(1, count);
       const f = rawFrames[i];
       const flatRight = new THREE.Vector3().crossVectors(f.forward, worldUp).normalize();
       const flatUp = new THREE.Vector3().crossVectors(flatRight, f.forward).normalize();
 
-      // Bank into turns smoothly (suppress banking on steep bridges/start straight)
-      const bankLimit = f.zone === 'bridge' ? 0.06 : 0.21;
-      const startProtect = Math.min(1, Math.min(f.s, this.totalLength - f.s) / 90);
-      const bankAngle = THREE.MathUtils.clamp(curvature * 14 * startProtect, -bankLimit, bankLimit);
+      const bankLimit = f.zone === 'bridge' || f.zone === 'overpass' ? 0.06 : 0.2;
+      const edgeProtect = isLoop
+        ? Math.min(1, Math.min(f.s, segLength - f.s) / 90)
+        : Math.min(1, Math.min(f.s, segLength - f.s) / 40);
+      const bankAngle = THREE.MathUtils.clamp(curvature * 14 * edgeProtect, -bankLimit, bankLimit);
 
       const cosB = Math.cos(bankAngle);
       const sinB = Math.sin(bankAngle);
-      // Bank toward inside of turn: if curving right (+bankAngle), right side drops slightly (-up)
       const right = flatRight
         .clone()
         .multiplyScalar(cosB)
@@ -290,8 +389,14 @@ export class TrackSystem {
         .normalize();
       const up = new THREE.Vector3().crossVectors(right, f.forward).normalize();
 
-      this.samples.push({
+      const progressFrac = isLoop
+        ? f.s / Math.max(1, totalMainLength || segLength)
+        : THREE.MathUtils.lerp(splitFrac, mergeFrac, f.uSeg);
+
+      samples.push({
+        segmentId: id,
         s: f.s,
+        progressFrac,
         center: f.center,
         forward: f.forward,
         right,
@@ -303,47 +408,121 @@ export class TrackSystem {
       });
     }
 
-    // Build 4 intermediate Checkpoints (20%, 40%, 60%, 80%)
+    return {
+      id,
+      isLoop,
+      samples,
+      totalLength: segLength,
+      splitFrac,
+      mergeFrac,
+      splitS: splitFrac * (totalMainLength || segLength),
+      mergeS: mergeFrac * (totalMainLength || segLength),
+    };
+  }
+
+  build(blueprint) {
+    const mainSeg = this.buildSplineSegment({
+      id: 'main',
+      points: blueprint.points,
+      isLoop: true,
+      sampleCount: MAIN_SAMPLES,
+      totalMainLength: 0,
+    });
+    this.segments.main = mainSeg;
+    this.samples = mainSeg.samples;
+    this.totalLength = mainSeg.totalLength;
+
+    // Build Split-Level Elevated Branch anchored smoothly to main at splitFrac -> mergeFrac
+    if (blueprint.branch) {
+      const b = blueprint.branch;
+      const splitS = b.splitFrac * this.totalLength;
+      const mergeS = b.mergeFrac * this.totalLength;
+      const startFrame = this.sampleAt(splitS, null, 'main');
+      const leadFrame = this.sampleAt(splitS + 26, null, 'main');
+      const trailFrame = this.sampleAt(mergeS - 26, null, 'main');
+      const endFrame = this.sampleAt(mergeS, null, 'main');
+
+      const branchPts = [
+        { x: startFrame.center.x, y: startFrame.center.y, z: startFrame.center.z, hw: startFrame.halfWidth, zone: 'normal' },
+        {
+          x: leadFrame.center.x - leadFrame.right.x * 3.5,
+          y: leadFrame.center.y + 3.8,
+          z: leadFrame.center.z - leadFrame.right.z * 3.5,
+          hw: 5.8,
+          zone: 'overpass',
+        },
+        ...b.midPoints,
+        {
+          x: trailFrame.center.x - trailFrame.right.x * 3.5,
+          y: trailFrame.center.y + 4.2,
+          z: trailFrame.center.z - trailFrame.right.z * 3.5,
+          hw: 5.8,
+          zone: 'overpass',
+        },
+        { x: endFrame.center.x, y: endFrame.center.y, z: endFrame.center.z, hw: endFrame.halfWidth, zone: 'normal' },
+      ];
+
+      const branchSeg = this.buildSplineSegment({
+        id: b.id,
+        points: branchPts,
+        isLoop: false,
+        sampleCount: BRANCH_SAMPLES,
+        totalMainLength: this.totalLength,
+        splitFrac: b.splitFrac,
+        mergeFrac: b.mergeFrac,
+      });
+      branchSeg.label = b.label;
+      this.segments[b.id] = branchSeg;
+    }
+
+    // Checkpoints evenly along main loop
     this.checkpoints = [0.2, 0.4, 0.6, 0.8].map((frac, idx) => ({
       index: idx,
       s: this.totalLength * frac,
       frac,
     }));
 
-    // Build jumpable Road Gaps (bridge/highway breaks requiring a ramp jump!)
-    const gapFracs = blueprint.gapFracs || [0.65];
+    // Build jumpable Road Gaps on main loop
+    const gapFracs = blueprint.gapFracs || [0.16];
     this.gaps = gapFracs.map((frac) => {
       const startS = this.totalLength * frac;
       const length = 19.5;
       return { startS, endS: startS + length, length };
     });
 
-    // Detect sharp turns / hairpins for road chevron warning signs (~42m before apex)
+    // Detect sharp turns & hairpins across all segments for warning signs
     this.turnSigns = [];
-    let lastSignS = -120;
-    for (let i = 0; i < TRACK_SAMPLES; i += 4) {
-      const sample = this.samples[i];
-      if (Math.abs(sample.curvature) > 0.006 && sample.s - lastSignS > 95 && sample.s > 110) {
-        const signS = (sample.s - 42 + this.totalLength) % this.totalLength;
-        const dir = sample.curvature > 0 ? 1 : -1; // +1 right turn, -1 left turn
-        this.turnSigns.push({
-          s: signS,
-          turnS: sample.s,
-          dir,
-          severity: Math.abs(sample.curvature) > 0.0115 ? 'hairpin' : 'sharp',
-        });
-        lastSignS = sample.s;
+    for (const seg of Object.values(this.segments)) {
+      let lastSignS = -120;
+      const step = 4;
+      for (let i = 0; i < seg.samples.length; i += step) {
+        const sample = seg.samples[i];
+        const minS = seg.isLoop ? 110 : 35;
+        if (Math.abs(sample.curvature) > 0.006 && sample.s - lastSignS > 95 && sample.s > minS) {
+          const signS = seg.isLoop
+            ? (sample.s - 42 + seg.totalLength) % seg.totalLength
+            : Math.max(10, sample.s - 36);
+          const dir = sample.curvature > 0 ? 1 : -1;
+          this.turnSigns.push({
+            segmentId: seg.id,
+            s: signS,
+            turnS: sample.s,
+            dir,
+            severity: Math.abs(sample.curvature) > 0.0115 ? 'hairpin' : 'sharp',
+          });
+          lastSignS = sample.s;
+        }
       }
     }
 
-    // Precompute contiguous tunnel roof spans matching RoadManager 28m tunnel blocks
+    // Precompute contiguous tunnel spans on main matching RoadManager 28m chunks
     this.tunnels = [];
     const tunnelStep = 28;
     const nSteps = Math.floor(this.totalLength / tunnelStep);
     for (let i = 0; i < nSteps; i += 1) {
       const sCenter = i * tunnelStep;
-      const fr = this.sampleAt(sCenter);
-      if (fr.zone === 'tunnel' && !this.getGapAt(sCenter)) {
+      const fr = this.sampleAt(sCenter, null, 'main');
+      if (fr.zone === 'tunnel' && !this.getGapAt(sCenter, 'main')) {
         const startS = Math.max(0, sCenter - tunnelStep * 0.5);
         const endS = Math.min(this.totalLength, sCenter + tunnelStep * 0.5 + 1.5);
         if (this.tunnels.length > 0 && startS <= this.tunnels[this.tunnels.length - 1].endS + 0.5) {
@@ -366,11 +545,13 @@ export class TrackSystem {
     let minZ = Infinity;
     let maxZ = -Infinity;
 
-    for (const s of this.samples) {
-      if (s.center.x < minX) minX = s.center.x;
-      if (s.center.x > maxX) maxX = s.center.x;
-      if (s.center.z < minZ) minZ = s.center.z;
-      if (s.center.z > maxZ) maxZ = s.center.z;
+    for (const seg of Object.values(this.segments)) {
+      for (const s of seg.samples) {
+        if (s.center.x < minX) minX = s.center.x;
+        if (s.center.x > maxX) maxX = s.center.x;
+        if (s.center.z < minZ) minZ = s.center.z;
+        if (s.center.z > maxZ) maxZ = s.center.z;
+      }
     }
 
     const spanX = Math.max(1, maxX - minX);
@@ -381,48 +562,85 @@ export class TrackSystem {
 
     this.mapTransform = { cx, cz, scale };
 
-    // Downsample to 128 clean points for lightweight HUD rendering
+    // Project main loop points (plus height-tagged overpass points!)
     this.minimapPoints = [];
-    const step = Math.floor(TRACK_SAMPLES / 128);
-    for (let i = 0; i < TRACK_SAMPLES; i += step) {
-      const p = this.samples[i].center;
-      this.minimapPoints.push(this.projectToMinimap(p.x, p.z));
+    const mainStep = Math.floor(this.segments.main.samples.length / 136);
+    for (let i = 0; i < this.segments.main.samples.length; i += mainStep) {
+      const smp = this.segments.main.samples[i];
+      const p = this.projectToMinimap(smp.center.x, smp.center.z);
+      this.minimapPoints.push({ ...p, y: smp.center.y, zone: smp.zone });
+    }
+
+    // Project split-level elevated branches separately for distinct mini-map rendering
+    this.minimapBranches = [];
+    for (const seg of Object.values(this.segments)) {
+      if (seg.id === 'main') continue;
+      const bStep = Math.max(1, Math.floor(seg.samples.length / 44));
+      const pts = [];
+      for (let i = 0; i < seg.samples.length; i += bStep) {
+        const smp = seg.samples[i];
+        pts.push(this.projectToMinimap(smp.center.x, smp.center.z));
+      }
+      const last = seg.samples[seg.samples.length - 1];
+      pts.push(this.projectToMinimap(last.center.x, last.center.z));
+      this.minimapBranches.push({ id: seg.id, label: seg.label, points: pts });
     }
 
     this.minimapCheckpoints = this.checkpoints.map((cp) => {
-      const fr = this.sampleAt(cp.s);
+      const fr = this.sampleAt(cp.s, null, 'main');
       return this.projectToMinimap(fr.center.x, fr.center.z);
     });
-    const startFrame = this.sampleAt(0);
+    const startFrame = this.sampleAt(0, null, 'main');
     this.minimapStart = this.projectToMinimap(startFrame.center.x, startFrame.center.z);
   }
 
   projectToMinimap(worldX, worldZ) {
     const { cx, cz, scale } = this.mapTransform;
-    // Normalized [0.1 .. 0.9] coordinates inside square minimap canvas
     return {
       x: 0.5 + ((worldX - cx) / scale) * 0.78,
       y: 0.5 + ((worldZ - cz) / scale) * 0.78,
     };
   }
 
-  wrapS(s) {
-    const L = this.totalLength;
+  getSegment(segmentId = 'main') {
+    return this.segments[segmentId] || this.segments.main;
+  }
+
+  wrapS(s, segmentId = 'main') {
+    const seg = this.getSegment(segmentId);
+    const L = seg.totalLength;
+    if (!seg.isLoop) {
+      return THREE.MathUtils.clamp(s, 0, L);
+    }
     return ((s % L) + L) % L;
   }
 
-  sampleAt(s, target = null) {
-    const wrapped = this.wrapS(s);
-    const exactIdx = (wrapped / this.totalLength) * TRACK_SAMPLES;
-    const i0 = Math.floor(exactIdx) % TRACK_SAMPLES;
-    const i1 = (i0 + 1) % TRACK_SAMPLES;
+  sampleAt(s, target = null, segmentId = 'main') {
+    let resolvedTarget = target;
+    let resolvedSegment = segmentId;
+    if (typeof target === 'string') {
+      resolvedSegment = target;
+      resolvedTarget = null;
+    }
+    const seg = this.getSegment(resolvedSegment);
+    const n = seg.samples.length;
+    const clampedS = this.wrapS(Number.isFinite(s) ? s : 0, resolvedSegment);
+
+    const exactIdx = seg.isLoop
+      ? (clampedS / seg.totalLength) * n
+      : (clampedS / Math.max(1e-6, seg.totalLength)) * (n - 1);
+
+    const i0 = Math.min(n - 1, Math.floor(exactIdx));
+    const i1 = seg.isLoop ? (i0 + 1) % n : Math.min(n - 1, i0 + 1);
     const t = exactIdx - Math.floor(exactIdx);
 
-    const a = this.samples[i0];
-    const b = this.samples[i1];
+    const a = seg.samples[i0];
+    const b = seg.samples[i1];
 
-    const out = target || {
-      s: wrapped,
+    const out = resolvedTarget || {
+      segmentId: seg.id,
+      s: clampedS,
+      progressFrac: 0,
       center: new THREE.Vector3(),
       forward: new THREE.Vector3(),
       right: new THREE.Vector3(),
@@ -433,7 +651,9 @@ export class TrackSystem {
       zone: a.zone,
     };
 
-    out.s = wrapped;
+    out.segmentId = seg.id;
+    out.s = clampedS;
+    out.progressFrac = THREE.MathUtils.lerp(a.progressFrac, b.progressFrac, t);
     out.center.lerpVectors(a.center, b.center, t);
     out.forward.lerpVectors(a.forward, b.forward, t).normalize();
     out.right.lerpVectors(a.right, b.right, t).normalize();
@@ -445,14 +665,17 @@ export class TrackSystem {
     return out;
   }
 
-  /**
-   * Computes signed world position & basis matrix for an entity at (s, lateralOffset, headingErr).
-   */
-  getWorldTransform(s, lateralOffset = 0, headingErr = 0, outPos = new THREE.Vector3(), outQuat = new THREE.Quaternion()) {
-    const frame = this.sampleAt(s);
+  getWorldTransform(
+    s,
+    lateralOffset = 0,
+    headingErr = 0,
+    outPos = new THREE.Vector3(),
+    outQuat = new THREE.Quaternion(),
+    segmentId = 'main'
+  ) {
+    const frame = this.sampleAt(s, null, segmentId);
     outPos.copy(frame.center).addScaledVector(frame.right, lateralOffset);
 
-    // Local car forward is -Z, right is +X, up is +Y
     const rotMat = new THREE.Matrix4().makeBasis(
       frame.right,
       frame.up,
@@ -468,12 +691,141 @@ export class TrackSystem {
   }
 
   /**
-   * Returns an upcoming sharp/hairpin turn warning if player is 15..75m ahead of one.
+   * Normalized progress [0 .. 1) around the race lap, seamless across main & upper branches.
    */
-  getUpcomingTurnWarning(s) {
-    const wrapped = this.wrapS(s);
+  getProgressFraction(segmentId = 'main', s = 0) {
+    return this.sampleAt(s, null, segmentId).progressFrac;
+  }
+
+  /**
+   * Checks if car can fork onto upper_branch or merge back onto main cleanly.
+   */
+  checkForkOrMerge(segmentId, s, lateralOffset) {
+    const branch = this.segments.upper_branch;
+    if (!branch) return null;
+
+    if (segmentId === 'main') {
+      const dsFromSplit = s - branch.splitS;
+      if (dsFromSplit >= 0 && dsFromSplit <= 24 && lateralOffset < -2.2) {
+        return this.projectWorldPointToSegment('upper_branch', this.sampleAt(s, null, 'main').center, lateralOffset);
+      }
+    } else if (segmentId === 'upper_branch') {
+      if (s >= branch.totalLength - 4) {
+        const frameMain = this.sampleAt(branch.mergeS, null, 'main');
+        return {
+          segmentId: 'main',
+          s: branch.mergeS,
+          lateralOffset: THREE.MathUtils.clamp(lateralOffset - 2.0, -frameMain.halfWidth + 1.4, frameMain.halfWidth - 1.4),
+        };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Projects a 3D world position onto a specific segment to find nearest (s, lateralOffset, surfaceY).
+   */
+  projectWorldPointToSegment(segmentId, worldPos, fallbackLat = 0) {
+    const seg = this.getSegment(segmentId);
+    let bestSample = seg.samples[0];
+    let bestDistSq = Infinity;
+
+    for (let i = 0; i < seg.samples.length; i += 2) {
+      const smp = seg.samples[i];
+      const dx = worldPos.x - smp.center.x;
+      const dz = worldPos.z - smp.center.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestSample = smp;
+      }
+    }
+
+    const offsetVec = new THREE.Vector3().subVectors(worldPos, bestSample.center);
+    const lat = Number.isFinite(offsetVec.dot(bestSample.right))
+      ? THREE.MathUtils.clamp(offsetVec.dot(bestSample.right), -bestSample.halfWidth + 1.0, bestSample.halfWidth - 1.0)
+      : fallbackLat;
+
+    return {
+      segmentId: seg.id,
+      s: bestSample.s,
+      lateralOffset: lat,
+      centerY: bestSample.center.y,
+      distHoriz: Math.sqrt(bestDistSq),
+      halfWidth: bestSample.halfWidth,
+    };
+  }
+
+  /**
+   * Checks actual 3D world (x, y, z) landing surfaces across ALL segments (lower road,
+   * upper overpass, split branch, tunnel roofs) so road-to-road jumps land on the true road level.
+   */
+  findLandingSurface3D(worldPos, currentSegmentId, currentS, currentRelAirY, rampManager = null) {
+    const worldY = worldPos.y;
+    let bestCandidate = null;
+    let bestHeightGap = Infinity;
+
+    for (const seg of Object.values(this.segments)) {
+      for (let i = 0; i < seg.samples.length; i += 1) {
+        const smp = seg.samples[i];
+        const dx = worldPos.x - smp.center.x;
+        const dz = worldPos.z - smp.center.z;
+        const distHorizSq = dx * dx + dz * dz;
+        if (distHorizSq > (smp.halfWidth + 2.2) * (smp.halfWidth + 2.2)) continue;
+
+        const relVec = new THREE.Vector3(dx, worldY - smp.center.y, dz);
+        const lat = relVec.dot(smp.right);
+        if (Math.abs(lat) > smp.halfWidth + 1.2) continue;
+
+        if (seg.id === 'main' && this.getGapAt(smp.s, 'main')) continue;
+
+        // Check if on same segment near current S vs jumping onto an elevated/lower crossing road
+        const isCurrentSpot =
+          seg.id === currentSegmentId && Math.abs(this.signedDeltaS(currentS, smp.s, seg.id)) < 35;
+
+        // Candidate surface heights at this point: road deck (0 relative), ramp, or tunnel roof
+        let deckRelY = 0;
+        if (seg.id === 'main' && this.getTunnelAt(smp.s) && worldY >= smp.center.y + TUNNEL_ROOF_Y - 1.4) {
+          deckRelY = TUNNEL_ROOF_Y;
+        } else if (rampManager && seg.id === currentSegmentId) {
+          const rHit = rampManager.getRampAt(smp.s, lat, this);
+          if (rHit) deckRelY = rHit.surfaceY;
+        }
+
+        const surfaceWorldY = smp.center.y + deckRelY;
+        const heightGap = worldY - surfaceWorldY;
+
+        // Only consider surfaces the falling car is genuinely touching or skimming (never snap up 2m+ from beneath!)
+        if (heightGap <= 0.65 && heightGap >= -0.55) {
+          // Prefer cross-segment transfer if car is truly landing on a higher/lower crossing level!
+          const scoreGap = Math.abs(heightGap) + (isCurrentSpot ? 0 : 0.15);
+          if (scoreGap < bestHeightGap) {
+            bestHeightGap = scoreGap;
+            bestCandidate = {
+              segmentId: seg.id,
+              s: smp.s,
+              lateralOffset: THREE.MathUtils.clamp(lat, -smp.halfWidth + 1.15, smp.halfWidth - 1.15),
+              relAirY: deckRelY,
+              surfaceWorldY,
+              onTunnelRoof: deckRelY >= TUNNEL_ROOF_Y - 0.1,
+              switchedLevel: seg.id !== currentSegmentId || !isCurrentSpot,
+            };
+          }
+        }
+      }
+    }
+
+    return bestCandidate;
+  }
+
+  getUpcomingTurnWarning(s, segmentId = 'main') {
+    const seg = this.getSegment(segmentId);
+    const wrapped = this.wrapS(s, segmentId);
     for (const sign of this.turnSigns) {
-      const dist = (sign.turnS - wrapped + this.totalLength) % this.totalLength;
+      if (sign.segmentId !== segmentId) continue;
+      const dist = seg.isLoop
+        ? (sign.turnS - wrapped + seg.totalLength) % seg.totalLength
+        : sign.turnS - wrapped;
       if (dist > 12 && dist < 85) {
         return { dir: sign.dir, severity: sign.severity, dist: Math.round(dist) };
       }
@@ -481,11 +833,9 @@ export class TrackSystem {
     return null;
   }
 
-  /**
-   * Returns gap object { startS, endS, length } if arc-length s lies inside a jump gap.
-   */
-  getGapAt(s) {
-    const wrapped = this.wrapS(s);
+  getGapAt(s, segmentId = 'main') {
+    if (segmentId !== 'main') return null;
+    const wrapped = this.wrapS(s, 'main');
     for (const gap of this.gaps) {
       if (wrapped >= gap.startS && wrapped <= gap.endS) {
         return gap;
@@ -494,11 +844,9 @@ export class TrackSystem {
     return null;
   }
 
-  /**
-   * Returns tunnel span { startS, endS } if arc-length s lies inside/atop a tunnel section.
-   */
-  getTunnelAt(s) {
-    const wrapped = this.wrapS(s);
+  getTunnelAt(s, segmentId = 'main') {
+    if (segmentId !== 'main') return null;
+    const wrapped = this.wrapS(s, 'main');
     for (const t of this.tunnels) {
       if (wrapped >= t.startS && wrapped <= t.endS) {
         return t;
@@ -507,12 +855,11 @@ export class TrackSystem {
     return null;
   }
 
-  /**
-   * Signed shortest delta along the closed loop from sA to sB in [-L/2, +L/2].
-   */
-  signedDeltaS(sA, sB) {
-    const L = this.totalLength;
-    let d = (this.wrapS(sB) - this.wrapS(sA));
+  signedDeltaS(sA, sB, segmentId = 'main') {
+    const seg = this.getSegment(segmentId);
+    const L = seg.totalLength;
+    if (!seg.isLoop) return sB - sA;
+    let d = this.wrapS(sB, segmentId) - this.wrapS(sA, segmentId);
     if (d > L * 0.5) d -= L;
     if (d < -L * 0.5) d += L;
     return d;

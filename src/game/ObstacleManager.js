@@ -63,6 +63,7 @@ export class ObstacleManager {
     this.roadblockMat = this.trackMat(new THREE.MeshStandardMaterial({ map: barrierTex, roughness: 0.7 }));
     this.concreteMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.85 }));
     this.crateMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.88 }));
+    this.containerMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#0369a1', metalness: 0.35, roughness: 0.6 }));
     this.oilMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: '#090d16',
@@ -84,6 +85,7 @@ export class ObstacleManager {
 
     this.roadblockGeo = this.trackGeo(new THREE.BoxGeometry(2.6, 0.95, 0.75));
     this.crateGeo = this.trackGeo(new THREE.BoxGeometry(1.35, 1.15, 1.35));
+    this.containerGeo = this.trackGeo(new THREE.BoxGeometry(2.45, 2.35, 5.4));
     this.oilGeo = this.trackGeo(new THREE.CircleGeometry(1.55, 16));
     this.oilGeo.rotateX(-Math.PI / 2);
   }
@@ -124,6 +126,11 @@ export class ObstacleManager {
       crate.position.y = 0.58;
       crate.castShadow = true;
       group.add(crate);
+    } else if (type === 'container') {
+      const box = new THREE.Mesh(this.containerGeo, this.containerMat);
+      box.position.y = 1.18;
+      box.castShadow = true;
+      group.add(box);
     } else if (type === 'oil') {
       const puddle = new THREE.Mesh(this.oilGeo, this.oilMat);
       puddle.position.y = 0.06;
@@ -137,73 +144,79 @@ export class ObstacleManager {
     this.clearObstacles();
     if (!trackSystem || gameMode === 'freedrive') return;
 
-    const L = trackSystem.totalLength;
     const tmpPos = new THREE.Vector3();
     const tmpQuat = new THREE.Quaternion();
-
     const spacing = gameMode === 'race' ? 92 : 115;
-    let index = 0;
 
-    for (let s = 145; s < L - 95; s += spacing) {
-      if (trackSystem.getGapAt(s) || trackSystem.getGapAt(s + 14) || trackSystem.getGapAt(s - 18)) {
-        continue;
-      }
-      if (
-        rampManager &&
-        rampManager.getRamps().some(
-          (r) => Math.abs(trackSystem.signedDeltaS(r.sStart, s)) < r.length + 14
-        )
-      ) {
-        continue;
-      }
-      const frame = trackSystem.getWorldTransform(s, 0, 0, tmpPos, tmpQuat);
-      const maxOffset = Math.max(1.5, frame.halfWidth - 2.1);
+    for (const seg of Object.values(trackSystem.segments)) {
+      let index = 0;
+      const startS = seg.id === 'main' ? 145 : 70;
+      const endS = seg.totalLength - (seg.id === 'main' ? 95 : 55);
 
-      // Avoid placing heavy obstacles inside tight apexes; favor sightlines & shoulders
-      const isSharp = Math.abs(frame.curvature) > 0.012;
-      const sideSign = index % 2 === 0 ? 1 : -1;
-
-      if (isSharp) {
-        // Place outer-edge warning cones + an inner/mid oil spill or cone pair
-        const outerLat = (frame.curvature > 0 ? -1 : 1) * (frame.halfWidth - 1.6);
-        this.spawnObstacle('cone', s, outerLat, trackSystem);
-        this.spawnObstacle('cone', s + 4.5, outerLat * 0.92, trackSystem);
-        if (index % 3 === 0) {
-          this.spawnObstacle('oil', s + 16, sideSign * maxOffset * 0.45, trackSystem);
+      for (let s = startS; s < endS; s += spacing) {
+        if (
+          seg.id === 'main' &&
+          (trackSystem.getGapAt(s, 'main') ||
+            trackSystem.getGapAt(s + 14, 'main') ||
+            trackSystem.getGapAt(s - 18, 'main'))
+        ) {
+          continue;
         }
-      } else if (frame.zone === 'narrow' || frame.zone === 'bridge') {
-        // Narrow passage edge cones or a single offset construction barrier leaving 65%+ road clear
-        const lat = sideSign * (frame.halfWidth - 1.75);
-        this.spawnObstacle(index % 2 === 0 ? 'construction' : 'cone', s, lat, trackSystem);
-      } else {
-        const roll = index % 5;
-        if (roll === 0) {
-          const lat = sideSign * (maxOffset * 0.65);
-          this.spawnObstacle('construction', s, lat, trackSystem);
-          this.spawnObstacle('cone', s - 3.5, lat - sideSign * 1.1, trackSystem);
-        } else if (roll === 1) {
-          this.spawnObstacle('oil', s, sideSign * (maxOffset * 0.35), trackSystem);
-        } else if (roll === 2) {
-          this.spawnObstacle('roadblock', s, sideSign * (maxOffset * 0.68), trackSystem);
-        } else if (roll === 3) {
-          this.spawnObstacle('crate', s, sideSign * (maxOffset * 0.5), trackSystem);
+        if (
+          rampManager &&
+          rampManager
+            .getRamps(seg.id)
+            .some((r) => Math.abs(trackSystem.signedDeltaS(r.sStart, s, seg.id)) < r.length + 14)
+        ) {
+          continue;
+        }
+        const frame = trackSystem.getWorldTransform(s, 0, 0, tmpPos, tmpQuat, seg.id);
+        const maxOffset = Math.max(1.5, frame.halfWidth - 2.1);
+
+        const isSharp = Math.abs(frame.curvature) > 0.012;
+        const sideSign = index % 2 === 0 ? 1 : -1;
+
+        if (isSharp) {
+          const outerLat = (frame.curvature > 0 ? -1 : 1) * (frame.halfWidth - 1.6);
+          this.spawnObstacle('cone', s, outerLat, trackSystem, seg.id);
+          this.spawnObstacle('cone', s + 4.5, outerLat * 0.92, trackSystem, seg.id);
+          if (index % 3 === 0) {
+            this.spawnObstacle('oil', s + 16, sideSign * maxOffset * 0.45, trackSystem, seg.id);
+          }
+        } else if (frame.zone === 'narrow' || frame.zone === 'bridge' || frame.zone === 'overpass') {
+          const lat = sideSign * (frame.halfWidth - 1.75);
+          this.spawnObstacle(index % 2 === 0 ? 'construction' : 'cone', s, lat, trackSystem, seg.id);
         } else {
-          // 3-cone slalom teaser along one side
-          const baseLat = sideSign * (maxOffset * 0.6);
-          this.spawnObstacle('cone', s, baseLat, trackSystem);
-          this.spawnObstacle('cone', s + 5, baseLat - sideSign * 0.6, trackSystem);
+          const roll = index % 6;
+          if (roll === 0) {
+            const lat = sideSign * (maxOffset * 0.65);
+            this.spawnObstacle('construction', s, lat, trackSystem, seg.id);
+            this.spawnObstacle('cone', s - 3.5, lat - sideSign * 1.1, trackSystem, seg.id);
+          } else if (roll === 1) {
+            this.spawnObstacle('oil', s, sideSign * (maxOffset * 0.35), trackSystem, seg.id);
+          } else if (roll === 2) {
+            this.spawnObstacle('roadblock', s, sideSign * (maxOffset * 0.68), trackSystem, seg.id);
+          } else if (roll === 3) {
+            this.spawnObstacle('crate', s, sideSign * (maxOffset * 0.5), trackSystem, seg.id);
+          } else if (roll === 4 && seg.id === 'main') {
+            this.spawnObstacle('container', s, sideSign * (maxOffset * 0.72), trackSystem, seg.id);
+          } else {
+            const baseLat = sideSign * (maxOffset * 0.6);
+            this.spawnObstacle('cone', s, baseLat, trackSystem, seg.id);
+            this.spawnObstacle('cone', s + 5, baseLat - sideSign * 0.6, trackSystem, seg.id);
+          }
         }
-      }
 
-      index += 1;
+        index += 1;
+      }
     }
   }
 
-  spawnObstacle(type, s, lateralOffset, trackSystem) {
+  spawnObstacle(type, s, lateralOffset, trackSystem, segmentId = 'main') {
     const pos = new THREE.Vector3();
     const quat = new THREE.Quaternion();
-    const wrappedS = trackSystem.wrapS(s);
-    trackSystem.getWorldTransform(wrappedS, lateralOffset, 0, pos, quat);
+    const wrappedS = trackSystem.wrapS(s, segmentId);
+    trackSystem.getWorldTransform(wrappedS, lateralOffset, 0, pos, quat, segmentId);
 
     const mesh = this.createObstacleMesh(type);
     mesh.position.copy(pos);
@@ -215,10 +228,12 @@ export class ObstacleManager {
       construction: { halfW: 1.15, halfL: 0.45 },
       roadblock: { halfW: 1.32, halfL: 0.55 },
       crate: { halfW: 0.72, halfL: 0.72 },
+      container: { halfW: 1.25, halfL: 2.7 },
       oil: { halfW: 1.45, halfL: 2.0 },
     };
 
     this.obstacles.push({
+      segmentId,
       type,
       s: wrappedS,
       lateralOffset,

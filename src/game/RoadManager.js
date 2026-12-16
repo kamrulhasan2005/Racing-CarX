@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TrackSystem } from './TrackSystem';
+import { TrackSystem, TUNNEL_ROOF_Y } from './TrackSystem';
 
 export const ROAD_CONFIG = {
   laneCount: 4,
@@ -110,6 +110,34 @@ function createChevronTexture(dir) {
   return tex;
 }
 
+function createForkSignTexture(leftLabel, rightLabel) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#065f46';
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(6, 6, 500, 116);
+  ctx.beginPath();
+  ctx.moveTo(256, 10);
+  ctx.lineTo(256, 118);
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 26px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`↖ ${leftLabel}`, 128, 64);
+  ctx.fillText(`${rightLabel} ↗`, 384, 64);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createCheckeredBannerTexture(labelText = '') {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -164,9 +192,6 @@ function createCheckpointBannerTexture() {
   return tex;
 }
 
-/**
- * Builds an indexed ribbon BufferGeometry along consecutive track rings.
- */
 function buildStripGeometry(rings, getLeftRightFn, uvScaleU = 1, uvScaleV = 0.05, skipQuadFn = null) {
   const positions = [];
   const normals = [];
@@ -200,8 +225,10 @@ function buildStripGeometry(rings, getLeftRightFn, uvScaleU = 1, uvScaleV = 0.05
 }
 
 /**
- * Builds the entire 3D spline circuit road, shoulders, curbs, guardrails, bridges,
- * tunnels, checkpoints, turn chevrons, sky clouds, and rich environment props.
+ * Multi-Level 3D Road & Environment Builder:
+ * Renders all track segments ('main' + 'upper_branch'), concrete overpasses & piers,
+ * suspension bridges, illuminated tunnels (with drivable roof top!), highway fork gantries,
+ * checkpoints, chevron warnings, sky clouds, and city/mountain/coastal landmarks.
  */
 export class RoadManager {
   constructor(scene, maxAnisotropy = 4, environmentId = 'coastal', timeOfDay = 'day', trackSystem = null) {
@@ -222,7 +249,7 @@ export class RoadManager {
 
     this.initMaterials();
     this.buildGroundAndSky();
-    this.buildTrackMeshes();
+    this.buildAllSegmentMeshes();
     this.buildStructuresAndScenery();
 
     this.scene.add(this.rootGroup);
@@ -255,10 +282,7 @@ export class RoadManager {
 
     const curbTex = this.trackTex(createCurbTexture());
     this.curbMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        map: curbTex,
-        roughness: 0.75,
-      })
+      new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.75 })
     );
 
     this.shoulderMat = this.trackMat(
@@ -276,6 +300,9 @@ export class RoadManager {
       })
     );
 
+    this.concreteMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.85, metalness: 0.12 })
+    );
     this.poleMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.65, roughness: 0.38 })
     );
@@ -298,11 +325,7 @@ export class RoadManager {
       new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.9, side: THREE.DoubleSide })
     );
     this.waterfallMat = this.trackMat(
-      new THREE.MeshBasicMaterial({
-        color: '#bae6fd',
-        transparent: true,
-        opacity: 0.85,
-      })
+      new THREE.MeshBasicMaterial({ color: '#bae6fd', transparent: true, opacity: 0.85 })
     );
     this.chevronLeftTex = this.trackTex(createChevronTexture(-1));
     this.chevronRightTex = this.trackTex(createChevronTexture(1));
@@ -321,7 +344,7 @@ export class RoadManager {
       circuit: '#1f4d36',
     };
 
-    const groundGeo = this.trackGeo(new THREE.PlaneGeometry(1600, 1600));
+    const groundGeo = this.trackGeo(new THREE.PlaneGeometry(1700, 1700));
     groundGeo.rotateX(-Math.PI / 2);
     const groundMat = this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -331,7 +354,7 @@ export class RoadManager {
       })
     );
     const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.position.set(100, -5.8, -40);
+    ground.position.set(140, -6.2, -40);
     ground.receiveShadow = true;
     this.rootGroup.add(ground);
 
@@ -345,7 +368,7 @@ export class RoadManager {
         })
       );
       const patch = new THREE.Mesh(grassPatchGeo, patchMat);
-      patch.position.set(125, -5.5, -55);
+      patch.position.set(150, -5.9, -45);
       this.rootGroup.add(patch);
     }
 
@@ -359,7 +382,7 @@ export class RoadManager {
     const puffGeo = this.trackGeo(new THREE.SphereGeometry(14, 8, 6));
     for (let i = 0; i < 16; i += 1) {
       const angle = (i / 16) * Math.PI * 2;
-      const dist = 290 + (i % 3) * 65;
+      const dist = 300 + (i % 3) * 65;
       const cloud = new THREE.Group();
       for (let p = 0; p < 3; p += 1) {
         const puff = new THREE.Mesh(puffGeo, cloudMat);
@@ -367,17 +390,23 @@ export class RoadManager {
         puff.scale.set(1.4, 0.55, 0.9);
         cloud.add(puff);
       }
-      cloud.position.set(100 + Math.cos(angle) * dist, 95 + (i % 4) * 12, -50 + Math.sin(angle) * dist);
+      cloud.position.set(140 + Math.cos(angle) * dist, 98 + (i % 4) * 12, -50 + Math.sin(angle) * dist);
       this.rootGroup.add(cloud);
     }
   }
 
-  buildTrackMeshes() {
-    const ringCount = 320;
+  buildAllSegmentMeshes() {
+    for (const seg of Object.values(this.track.segments)) {
+      this.buildSegmentRibbon(seg);
+    }
+  }
+
+  buildSegmentRibbon(seg) {
+    const ringCount = seg.isLoop ? 340 : 110;
     const rings = [];
     for (let i = 0; i <= ringCount; i += 1) {
-      const s = (i / ringCount) * this.track.totalLength;
-      const fr = this.track.sampleAt(s);
+      const s = (i / ringCount) * seg.totalLength;
+      const fr = this.track.sampleAt(s, null, seg.id);
       rings.push({
         s,
         center: fr.center.clone(),
@@ -389,9 +418,11 @@ export class RoadManager {
       });
     }
 
-    const skipGapQuad = (r0, r1) => Boolean(this.track.getGapAt((r0.s + r1.s) * 0.5));
+    const skipGapQuad = seg.id === 'main'
+      ? (r0, r1) => Boolean(this.track.getGapAt((r0.s + r1.s) * 0.5, 'main'))
+      : null;
 
-    const chunkSize = 32;
+    const chunkSize = 34;
     for (let start = 0; start < ringCount; start += chunkSize) {
       const end = Math.min(ringCount, start + chunkSize);
       const chunkRings = rings.slice(start, end + 1);
@@ -413,6 +444,22 @@ export class RoadManager {
       const roadMesh = new THREE.Mesh(roadGeo, this.roadMat);
       roadMesh.receiveShadow = true;
       sectorGroup.add(roadMesh);
+
+      // Solid concrete underside deck on elevated/branch roads so looking up from below looks like a real overpass!
+      const deckBottomGeo = this.trackGeo(
+        buildStripGeometry(
+          chunkRings,
+          (r) => ({
+            left: r.center.clone().addScaledVector(r.right, r.halfWidth + 0.7).addScaledVector(r.up, -0.75),
+            right: r.center.clone().addScaledVector(r.right, -(r.halfWidth + 0.7)).addScaledVector(r.up, -0.75),
+            up: r.up.clone().negate(),
+          }),
+          1,
+          0.05,
+          skipGapQuad
+        )
+      );
+      sectorGroup.add(new THREE.Mesh(deckBottomGeo, this.concreteMat));
 
       for (const side of [-1, 1]) {
         const curbGeo = this.trackGeo(
@@ -438,8 +485,8 @@ export class RoadManager {
           buildStripGeometry(
             chunkRings,
             (r) => {
-              const inner = side < 0 ? -(r.halfWidth + 2.8) : r.halfWidth + 0.65;
-              const outer = side < 0 ? -(r.halfWidth + 0.65) : r.halfWidth + 2.8;
+              const inner = side < 0 ? -(r.halfWidth + 1.4) : r.halfWidth + 0.65;
+              const outer = side < 0 ? -(r.halfWidth + 0.65) : r.halfWidth + 1.4;
               return {
                 left: r.center.clone().addScaledVector(r.right, inner).addScaledVector(r.up, -0.02),
                 right: r.center.clone().addScaledVector(r.right, outer).addScaledVector(r.up, -0.02),
@@ -451,9 +498,7 @@ export class RoadManager {
             skipGapQuad
           )
         );
-        const shoulderMesh = new THREE.Mesh(shoulderGeo, this.shoulderMat);
-        shoulderMesh.receiveShadow = true;
-        sectorGroup.add(shoulderMesh);
+        sectorGroup.add(new THREE.Mesh(shoulderGeo, this.shoulderMat));
 
         const railGeo = this.trackGeo(
           buildStripGeometry(
@@ -461,8 +506,8 @@ export class RoadManager {
             (r) => {
               const edgeDist = side * (r.halfWidth + 0.85);
               const base = r.center.clone().addScaledVector(r.right, edgeDist);
-              const bot = base.clone();
-              const top = base.clone().addScaledVector(r.up, 0.72);
+              const bot = base.clone().addScaledVector(r.up, -0.75);
+              const top = base.clone().addScaledVector(r.up, 0.78);
               const inward = r.right.clone().multiplyScalar(-side);
               return side < 0
                 ? { left: top, right: bot, up: inward }
@@ -480,6 +525,42 @@ export class RoadManager {
     }
   }
 
+  /**
+   * Checks if a world (x, y, z) pillar column would obstruct a lower road surface.
+   */
+  wouldPillarBlockLowerRoad(px, py, pz, sourceSegId) {
+    for (const seg of Object.values(this.track.segments)) {
+      for (let i = 0; i < seg.samples.length; i += 2) {
+        const smp = seg.samples[i];
+        if (smp.center.y >= py - 2.5) continue; // Only check roads LOWER than this deck
+        const dx = px - smp.center.x;
+        const dz = pz - smp.center.z;
+        const clearR = smp.halfWidth + 2.2;
+        if (dx * dx + dz * dz < clearR * clearR) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Checks if a road segment is close to another road level in XZ so we don't spawn tall
+   * buildings or trees poking upward through an overpass or lower road!
+   */
+  isNearAnyRoadXZ(wx, wz, minClearance = 15) {
+    const rSq = minClearance * minClearance;
+    for (const seg of Object.values(this.track.segments)) {
+      for (let i = 0; i < seg.samples.length; i += 3) {
+        const smp = seg.samples[i];
+        const dx = wx - smp.center.x;
+        const dz = wz - smp.center.z;
+        if (dx * dx + dz * dz < rSq) return true;
+      }
+    }
+    return false;
+  }
+
   buildStructuresAndScenery() {
     const tmpPos = new THREE.Vector3();
     const tmpQuat = new THREE.Quaternion();
@@ -489,82 +570,100 @@ export class RoadManager {
       this.buildArchAt(cp.s, 'CHECKPOINT', true);
     }
 
+    // Highway Fork Gantry Sign at split point onto Upper Express Branch
+    const branch = this.track.segments.upper_branch;
+    if (branch) {
+      this.buildForkGantryAt(Math.max(15, branch.splitS - 18), 'UPPER FLYOVER', 'LOWER TUNNEL');
+    }
+
+    // Chevron Turn Signs across ALL segments
     const postGeo = this.trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 3.0, 6));
     const signGeo = this.trackGeo(new THREE.BoxGeometry(1.75, 1.45, 0.14));
     for (const ts of this.track.turnSigns) {
-      const frame = this.track.getWorldTransform(ts.s, 0, 0, tmpPos, tmpQuat);
+      const frame = this.track.getWorldTransform(ts.s, 0, 0, tmpPos, tmpQuat, ts.segmentId);
       const signSide = ts.dir > 0 ? -1 : 1;
       const signGroup = new THREE.Group();
-      signGroup.position.copy(frame.center).addScaledVector(frame.right, signSide * (frame.halfWidth + 1.55));
+      signGroup.position
+        .copy(frame.center)
+        .addScaledVector(frame.right, signSide * (frame.halfWidth + 1.35));
       signGroup.quaternion.copy(tmpQuat);
 
       const post = new THREE.Mesh(postGeo, this.poleMat);
       post.position.y = 1.5;
       signGroup.add(post);
 
-      const board = new THREE.Mesh(
-        signGeo,
-        ts.dir > 0 ? this.chevronRightMat : this.chevronLeftMat
-      );
+      const board = new THREE.Mesh(signGeo, ts.dir > 0 ? this.chevronRightMat : this.chevronLeftMat);
       board.position.y = 2.6;
       signGroup.add(board);
 
       this.rootGroup.add(signGroup);
     }
 
+    // Build Overpass Support Pillars, Tunnels, Suspension Bridge Towers, Streetlights & Scenery across all segments
     const stepM = 28;
-    const totalSteps = Math.floor(this.track.totalLength / stepM);
     const poleGeo = this.trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 6.0, 6));
     const lampGeo = this.trackGeo(new THREE.BoxGeometry(0.55, 0.12, 0.25));
     const tunnelStripGeo = this.trackGeo(new THREE.BoxGeometry(3.4, 0.15, 3.0));
-    const pylonGeo = this.trackGeo(new THREE.BoxGeometry(1.8, 16, 2.2));
     const beamGeo = this.trackGeo(new THREE.BoxGeometry(16, 0.85, 2.2));
 
-    for (let i = 0; i < totalSteps; i += 1) {
-      const s = i * stepM;
-      if (this.track.getGapAt(s)) continue;
-      const frame = this.track.getWorldTransform(s, 0, 0, tmpPos, tmpQuat);
-      const propGroup = new THREE.Group();
-      propGroup.position.copy(frame.center);
-      propGroup.quaternion.copy(tmpQuat);
+    for (const seg of Object.values(this.track.segments)) {
+      const totalSteps = Math.floor(seg.totalLength / stepM);
+      for (let i = 0; i < totalSteps; i += 1) {
+        const s = i * stepM;
+        if (seg.id === 'main' && this.track.getGapAt(s, 'main')) continue;
 
-      if (frame.zone === 'tunnel') {
-        const wallH = 6.2;
-        const spanW = frame.halfWidth * 2 + 3.2;
-        const wallGeo = this.trackGeo(new THREE.BoxGeometry(1.6, wallH, stepM + 1.5));
-        for (const side of [-1, 1]) {
-          const wall = new THREE.Mesh(wallGeo, this.tunnelWallMat);
-          wall.position.set(side * (frame.halfWidth + 1.4), wallH / 2 - 0.1, 0);
-          propGroup.add(wall);
-        }
-        const roof = new THREE.Mesh(
-          this.trackGeo(new THREE.BoxGeometry(spanW, 1.4, stepM + 1.5)),
-          this.tunnelWallMat
-        );
-        roof.position.set(0, wallH + 0.3, 0);
-        propGroup.add(roof);
+        const frame = this.track.getWorldTransform(s, 0, 0, tmpPos, tmpQuat, seg.id);
+        const propGroup = new THREE.Group();
+        propGroup.position.copy(frame.center);
+        propGroup.quaternion.copy(tmpQuat);
 
-        const strip = new THREE.Mesh(tunnelStripGeo, this.lampMat);
-        strip.position.set(0, wallH - 0.45, 0);
-        propGroup.add(strip);
-      } else if (frame.zone === 'bridge') {
-        const nearGap = this.track.getGapAt(s + stepM * 0.45) || this.track.getGapAt(s - stepM * 0.45);
-        if (!nearGap) {
-          const deck = new THREE.Mesh(
-            this.trackGeo(new THREE.BoxGeometry(frame.halfWidth * 2 + 2.8, 0.75, stepM + 1.2)),
-            this.poleMat
-          );
-          deck.position.set(0, -0.45, 0);
-          propGroup.add(deck);
-        }
-
-        if (i % 2 === 0) {
+        // Concrete Overpass / Elevated Support Columns whenever deck is > 3.5m above terrain!
+        if (frame.center.y > 3.5 && frame.zone !== 'tunnel') {
+          const pillarH = frame.center.y + 6.5;
+          const pillarGeo = this.trackGeo(new THREE.BoxGeometry(1.5, pillarH, 1.8));
           for (const side of [-1, 1]) {
-            const pier = new THREE.Mesh(pylonGeo, this.rockMat);
-            pier.position.set(side * (frame.halfWidth + 0.6), -8.2, 0);
-            propGroup.add(pier);
+            const pOffset = side * (frame.halfWidth + 1.15);
+            const wx = frame.center.x + frame.right.x * pOffset;
+            const wz = frame.center.z + frame.right.z * pOffset;
+            if (!this.wouldPillarBlockLowerRoad(wx, frame.center.y, wz, seg.id)) {
+              const pier = new THREE.Mesh(pillarGeo, this.concreteMat);
+              pier.position.set(pOffset, -pillarH * 0.5 - 0.55, 0);
+              propGroup.add(pier);
+            }
           }
-          if (i % 4 === 0) {
+        }
+
+        if (frame.zone === 'tunnel') {
+          const wallH = 6.2;
+          const spanW = frame.halfWidth * 2 + 3.2;
+          const wallGeo = this.trackGeo(new THREE.BoxGeometry(1.6, wallH, stepM + 1.5));
+          for (const side of [-1, 1]) {
+            const wall = new THREE.Mesh(wallGeo, this.tunnelWallMat);
+            wall.position.set(side * (frame.halfWidth + 1.4), wallH / 2 - 0.1, 0);
+            propGroup.add(wall);
+          }
+          const roof = new THREE.Mesh(
+            this.trackGeo(new THREE.BoxGeometry(spanW, 1.4, stepM + 1.5)),
+            this.tunnelWallMat
+          );
+          roof.position.set(0, TUNNEL_ROOF_Y - 0.7, 0);
+          propGroup.add(roof);
+
+          // Low parapet edge curbs along top of drivable tunnel roof
+          for (const side of [-1, 1]) {
+            const topCurb = new THREE.Mesh(
+              this.trackGeo(new THREE.BoxGeometry(0.45, 0.35, stepM + 1.5)),
+              this.railMat
+            );
+            topCurb.position.set(side * (frame.halfWidth + 0.8), TUNNEL_ROOF_Y + 0.18, 0);
+            propGroup.add(topCurb);
+          }
+
+          const strip = new THREE.Mesh(tunnelStripGeo, this.lampMat);
+          strip.position.set(0, wallH - 0.45, 0);
+          propGroup.add(strip);
+        } else if (frame.zone === 'bridge') {
+          if (i % 3 === 0) {
             for (const side of [-1, 1]) {
               const tower = new THREE.Mesh(
                 this.trackGeo(new THREE.BoxGeometry(0.95, 19, 1.2)),
@@ -577,24 +676,25 @@ export class RoadManager {
             cross.position.set(0, 17.5, 0);
             propGroup.add(cross);
           }
+        } else if (i % 2 === 0) {
+          for (const side of [-1, 1]) {
+            const pole = new THREE.Mesh(poleGeo, this.poleMat);
+            pole.position.set(side * (frame.halfWidth + 1.8), 3.0, 0);
+            propGroup.add(pole);
+
+            const lamp = new THREE.Mesh(lampGeo, this.lampMat);
+            lamp.position.set(side * (frame.halfWidth + 1.1), 5.95, 0);
+            propGroup.add(lamp);
+          }
         }
-      } else if (i % 2 === 0) {
-        for (const side of [-1, 1]) {
-          const pole = new THREE.Mesh(poleGeo, this.poleMat);
-          pole.position.set(side * (frame.halfWidth + 2.0), 3.0, 0);
-          propGroup.add(pole);
 
-          const lamp = new THREE.Mesh(lampGeo, this.lampMat);
-          lamp.position.set(side * (frame.halfWidth + 1.2), 5.95, 0);
-          propGroup.add(lamp);
+        // Scenery props only on main perimeter and safely away from crossing road ribbons
+        if (seg.id === 'main' && frame.zone !== 'tunnel') {
+          this.addEnvironmentPropSafe(propGroup, frame, i);
         }
-      }
 
-      if (frame.zone !== 'tunnel') {
-        this.addEnvironmentProp(propGroup, i, frame.halfWidth);
+        this.rootGroup.add(propGroup);
       }
-
-      this.rootGroup.add(propGroup);
     }
 
     if (this.environmentId === 'coastal') {
@@ -617,134 +717,119 @@ export class RoadManager {
       );
       lantern.position.y = 19.5;
       lh.add(lantern);
-      lh.position.set(220, 4, 240);
+      lh.position.set(390, 2, -120);
       this.rootGroup.add(lh);
     }
   }
 
-  addEnvironmentProp(group, idx, halfWidth) {
+  addEnvironmentPropSafe(group, frame, idx) {
     const env = this.environmentId;
     const side = idx % 2 === 0 ? -1 : 1;
-    const clearX = halfWidth + 9 + (idx % 4) * 3.5;
+    const distOut = frame.halfWidth + 16 + (idx % 4) * 3;
+    const wx = frame.center.x + frame.right.x * (side * distOut);
+    const wz = frame.center.z + frame.right.z * (side * distOut);
 
-    if (env === 'city') {
-      const h = 16 + ((idx * 17) % 28);
-      const w = 9 + (idx % 4) * 2;
+    if (this.isNearAnyRoadXZ(wx, wz, 17)) return;
+
+    if (env === 'city' || env === 'coastal') {
+      const h = 18 + ((idx * 17) % 28);
+      const w = 10 + (idx % 3) * 2;
       const bldg = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(w, h, 12)),
         idx % 2 === 0 ? this.buildingMatA : this.buildingMatB
       );
-      bldg.position.set(side * (clearX + w * 0.4), h * 0.48 - 1.5, 0);
+      bldg.position.set(side * distOut, h * 0.45 - 6.0 - frame.center.y, 0);
       group.add(bldg);
 
       const win = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.3, h * 0.68, 8.5)),
+        this.trackGeo(new THREE.BoxGeometry(0.3, h * 0.65, 8.5)),
         this.windowGlowMat
       );
-      win.position.set(side * (clearX - 0.5), h * 0.5 - 1.5, 0);
+      win.position.set(side * (distOut - side * (w * 0.51)), h * 0.48 - 6.0 - frame.center.y, 0);
       group.add(win);
-    } else if (env === 'coastal') {
-      const palmTrunk = new THREE.Mesh(
-        this.trackGeo(new THREE.CylinderGeometry(0.18, 0.28, 5.5, 6)),
-        this.treeTrunkMat
-      );
-      palmTrunk.position.set(side * (halfWidth + 4.5), 2.7, 0);
-      palmTrunk.rotation.z = side * -0.14;
-      group.add(palmTrunk);
 
-      const fronds = new THREE.Mesh(
-        this.trackGeo(new THREE.ConeGeometry(2.3, 1.3, 6)),
-        this.palmLeafMat
-      );
-      fronds.position.set(side * (halfWidth + 4.5) + side * 0.45, 5.5, 0);
-      group.add(fronds);
-
-      if (idx % 3 === 0) {
-        const cliffH = 14 + (idx % 12);
-        const cliff = new THREE.Mesh(
-          this.trackGeo(new THREE.ConeGeometry(9, cliffH, 5)),
-          this.rockMat
-        );
-        cliff.position.set(-(halfWidth + 14), cliffH * 0.42 - 1.5, 0);
-        group.add(cliff);
-
-        if (idx % 9 === 0) {
-          const fall = new THREE.Mesh(
-            this.trackGeo(new THREE.PlaneGeometry(3.2, cliffH * 0.8)),
-            this.waterfallMat
+      if (env === 'coastal' && idx % 2 === 0) {
+        const palmDist = frame.halfWidth + 5.5;
+        const pwx = frame.center.x + frame.right.x * (-side * palmDist);
+        const pwz = frame.center.z + frame.right.z * (-side * palmDist);
+        if (!this.isNearAnyRoadXZ(pwx, pwz, 11)) {
+          const trunk = new THREE.Mesh(
+            this.trackGeo(new THREE.CylinderGeometry(0.18, 0.28, 5.5, 6)),
+            this.treeTrunkMat
           );
-          fall.position.set(-(halfWidth + 8.5), cliffH * 0.38 - 1.0, 0);
-          fall.rotation.y = Math.PI / 2;
-          group.add(fall);
+          trunk.position.set(-side * palmDist, 2.7, 0);
+          group.add(trunk);
+          const fronds = new THREE.Mesh(
+            this.trackGeo(new THREE.ConeGeometry(2.3, 1.3, 6)),
+            this.palmLeafMat
+          );
+          fronds.position.set(-side * palmDist, 5.5, 0);
+          group.add(fronds);
         }
       }
     } else if (env === 'mountain') {
-      for (const s of [-1, 1]) {
-        const h = 16 + ((idx * 13 + (s > 0 ? 7 : 3)) % 22);
-        const peak = new THREE.Mesh(
-          this.trackGeo(new THREE.ConeGeometry(11, h, 5)),
-          this.rockMat
-        );
-        peak.position.set(s * (halfWidth + 13), h * 0.42 - 2.0, 0);
-        group.add(peak);
-
-        if (h > 26) {
-          const cap = new THREE.Mesh(
-            this.trackGeo(new THREE.ConeGeometry(5, h * 0.35, 5)),
-            this.snowMat
-          );
-          cap.position.set(s * (halfWidth + 13), h * 0.72 - 2.0, 0);
-          group.add(cap);
-        }
-      }
+      const h = 18 + ((idx * 13) % 24);
+      const peak = new THREE.Mesh(
+        this.trackGeo(new THREE.ConeGeometry(12, h, 5)),
+        this.rockMat
+      );
+      peak.position.set(side * distOut, h * 0.42 - 6.0 - frame.center.y, 0);
+      group.add(peak);
     } else if (env === 'countryside') {
-      for (const s of [-1, 1]) {
-        const trunk = new THREE.Mesh(
-          this.trackGeo(new THREE.CylinderGeometry(0.22, 0.3, 2.2, 6)),
-          this.treeTrunkMat
-        );
-        trunk.position.set(s * (halfWidth + 6.5 + (idx % 5) * 2), 1.0, 0);
-        group.add(trunk);
-
-        const crown = new THREE.Mesh(
-          this.trackGeo(new THREE.ConeGeometry(1.9, 4.6, 6)),
-          this.treeCrownMat
-        );
-        crown.position.set(s * (halfWidth + 6.5 + (idx % 5) * 2), 4.0, 0);
-        group.add(crown);
-      }
-
-      if (idx % 6 === 2) {
-        const barn = new THREE.Mesh(
-          this.trackGeo(new THREE.BoxGeometry(7.5, 4.2, 9.5)),
-          this.barnMat
-        );
-        barn.position.set(side * (halfWidth + 17), 2.0, 0);
-        group.add(barn);
-      }
-    } else if (env === 'circuit') {
-      if (idx % 4 === 1) {
-        const stand = new THREE.Mesh(
-          this.trackGeo(new THREE.BoxGeometry(7, 5.5, 18)),
-          this.buildingMatA
-        );
-        stand.position.set(side * (halfWidth + 9), 2.6, 0);
-        group.add(stand);
-
-        const canopy = new THREE.Mesh(
-          this.trackGeo(new THREE.BoxGeometry(8, 0.5, 18.5)),
-          this.steelMat
-        );
-        canopy.position.set(side * (halfWidth + 8.5), 6.2, 0);
-        group.add(canopy);
-      }
+      const trunk = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.22, 0.3, 2.2, 6)),
+        this.treeTrunkMat
+      );
+      trunk.position.set(side * distOut, 1.0 - frame.center.y, 0);
+      group.add(trunk);
+      const crown = new THREE.Mesh(
+        this.trackGeo(new THREE.ConeGeometry(2.0, 4.8, 6)),
+        this.treeCrownMat
+      );
+      crown.position.set(side * distOut, 4.0 - frame.center.y, 0);
+      group.add(crown);
+    } else if (env === 'circuit' && idx % 3 === 1) {
+      const stand = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(7.5, 6.0, 18)),
+        this.buildingMatA
+      );
+      stand.position.set(side * distOut, 2.8 - frame.center.y, 0);
+      group.add(stand);
     }
+  }
+
+  buildForkGantryAt(s, leftLabel, rightLabel) {
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const frame = this.track.getWorldTransform(s, 0, 0, pos, quat, 'main');
+    const roadW = frame.halfWidth * 2;
+
+    const gantry = new THREE.Group();
+    gantry.position.copy(pos);
+    gantry.quaternion.copy(quat);
+
+    const pillarGeo = this.trackGeo(new THREE.BoxGeometry(0.55, 7.2, 0.55));
+    for (const side of [-1, 1]) {
+      const p = new THREE.Mesh(pillarGeo, this.steelMat);
+      p.position.set(side * (frame.halfWidth + 0.5), 3.6, 0);
+      gantry.add(p);
+    }
+
+    const tex = this.trackTex(createForkSignTexture(leftLabel, rightLabel));
+    const board = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(roadW + 1.5, 2.0, 0.35)),
+      this.trackMat(new THREE.MeshBasicMaterial({ map: tex }))
+    );
+    board.position.set(0, 6.4, 0);
+    gantry.add(board);
+
+    this.rootGroup.add(gantry);
   }
 
   buildArchAt(s, labelText, isCheckpoint) {
     const pos = new THREE.Vector3();
     const quat = new THREE.Quaternion();
-    const frame = this.track.getWorldTransform(s, 0, 0, pos, quat);
+    const frame = this.track.getWorldTransform(s, 0, 0, pos, quat, 'main');
     const roadW = frame.halfWidth * 2;
 
     const arch = new THREE.Group();
@@ -752,13 +837,7 @@ export class RoadManager {
     arch.quaternion.copy(quat);
 
     const pillarMat = isCheckpoint
-      ? this.trackMat(
-          new THREE.MeshBasicMaterial({
-            color: '#22d3ee',
-            transparent: true,
-            opacity: 0.78,
-          })
-        )
+      ? this.trackMat(new THREE.MeshBasicMaterial({ color: '#22d3ee', transparent: true, opacity: 0.78 }))
       : this.poleMat;
 
     const pillarGeo = this.trackGeo(new THREE.BoxGeometry(0.65, 7.6, 0.65));
@@ -798,9 +877,7 @@ export class RoadManager {
     this.rootGroup.add(arch);
   }
 
-  update() {
-    // Static closed-loop 3D spline road built upfront
-  }
+  update() {}
 
   dispose() {
     this.scene.remove(this.rootGroup);

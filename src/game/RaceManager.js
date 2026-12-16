@@ -99,6 +99,8 @@ export class RaceManager {
         badgeSprite,
         trackS: 0,
         prevTrackS: 0,
+        segmentId: 'main',
+        preferUpperBranch: i % 2 === 0,
         completedLaps: 0,
         totalProgress: 0,
         lateralOffset: 0,
@@ -142,8 +144,9 @@ export class RaceManager {
       const slot = gridSlots[idx];
       rival.trackS = slot.sOffset;
       rival.prevTrackS = slot.sOffset;
+      rival.segmentId = 'main';
       rival.completedLaps = 0;
-      rival.totalProgress = slot.sOffset;
+      rival.totalProgress = slot.sOffset / Math.max(1, L);
       rival.lateralOffset = slot.lat;
       rival.targetLateral = slot.lat;
       rival.currentSpeedKmh = 0;
@@ -210,12 +213,15 @@ export class RaceManager {
     });
   }
 
-  checkRivalCollision(playerS, playerLat, playerAirY, playerSpeedKmh, isNitroActive) {
+  checkRivalCollision(playerSegmentId, playerWorldPos, playerS, playerLat, playerAirY, playerSpeedKmh, isNitroActive) {
     if (!this.track) return null;
 
     for (const rival of this.rivals) {
       if (rival.bumpCooldown > 0) continue;
-      const ds = this.track.signedDeltaS(playerS, rival.trackS);
+      if (rival.segmentId !== playerSegmentId) continue;
+      if (playerWorldPos && Math.abs(playerWorldPos.y - rival.assembly.root.position.y) > 2.0) continue;
+
+      const ds = this.track.signedDeltaS(playerS, rival.trackS, playerSegmentId);
       const dl = playerLat - rival.lateralOffset;
       const dy = Math.abs(playerAirY - (rival.airY || 0));
 
@@ -263,10 +269,10 @@ export class RaceManager {
     });
   }
 
-  update(playerTotalProgress, playerS, playerLat, trafficVehicles, obstacles, dt, rampManager = null) {
+  update(playerTotalProgress, playerSegmentId, playerS, playerLat, trafficVehicles, obstacles, dt, rampManager = null) {
     if (!this.active || !this.track) return;
     const L = this.track.totalLength;
-    const ramps = rampManager ? rampManager.getRamps() : [];
+    const branch = this.track.segments.upper_branch;
 
     for (const rival of this.rivals) {
       if (rival.bumpCooldown > 0) rival.bumpCooldown = Math.max(0, rival.bumpCooldown - dt);
@@ -275,34 +281,34 @@ export class RaceManager {
       rival.decisionTimer -= dt;
       rival.mistakeCheckCooldown -= dt;
 
-      const curFrame = this.track.sampleAt(rival.trackS);
+      const segId = rival.segmentId || 'main';
+      const seg = this.track.getSegment(segId);
+      const ramps = rampManager ? rampManager.getRamps(segId) : [];
+
+      const curFrame = this.track.sampleAt(rival.trackS, null, segId);
       const maxLat = Math.max(2.2, curFrame.halfWidth - 1.35);
 
-      // Look ahead on spline for sharp corners (25m & 55m ahead)
-      const aheadNear = this.track.sampleAt(rival.trackS + 26);
-      const aheadFar = this.track.sampleAt(rival.trackS + 58);
+      const aheadNear = this.track.sampleAt(rival.trackS + 26, null, segId);
+      const aheadFar = this.track.sampleAt(rival.trackS + 58, null, segId);
       const peakCurv = Math.max(
         Math.abs(curFrame.curvature),
         Math.abs(aheadNear.curvature),
         Math.abs(aheadFar.curvature)
       );
 
-      // Corner braking target based on curvature & driver skill
       let targetSpeed = rival.profile.baseSpeed;
       if (peakCurv > 0.008) {
         const cornerCap = Math.max(108, 228 - peakCurv * 6400) * rival.profile.cornerSkill;
         targetSpeed = Math.min(targetSpeed, cornerCap);
       }
 
-      // Gentle competitive rubber-banding so race stays intense without teleporting
       const progressGap = playerTotalProgress - rival.totalProgress;
-      if (progressGap > 140) {
+      if (progressGap > 0.06) {
         targetSpeed += 26;
-      } else if (progressGap < -140) {
+      } else if (progressGap < -0.06) {
         targetSpeed -= 18;
       }
 
-      // Occasional realistic AI cornering mistake (late brake / drift wide)
       if (rival.mistakeCheckCooldown <= 0 && peakCurv > 0.011 && rival.stunTimer <= 0) {
         rival.mistakeCheckCooldown = 7 + Math.random() * 6;
         if (Math.random() < rival.profile.mistakeRate) {
@@ -312,64 +318,68 @@ export class RaceManager {
         }
       }
 
-      if (rival.mistakeTimer > 0) {
-        targetSpeed *= 0.78;
-      }
-      if (rival.stunTimer > 0) {
-        targetSpeed = Math.min(targetSpeed, 85);
-      }
+      if (rival.mistakeTimer > 0) targetSpeed *= 0.78;
+      if (rival.stunTimer > 0) targetSpeed = Math.min(targetSpeed, 85);
 
-      // Racing line & Obstacle / Car avoidance check
       if (rival.decisionTimer <= 0 && rival.mistakeTimer <= 0) {
         rival.decisionTimer = 0.28 + Math.random() * 0.14;
 
-        // Subtle apex preference into upcoming turns
         let desiredLat =
           Math.abs(aheadNear.curvature) > 0.007
             ? Math.sign(aheadNear.curvature) * maxLat * 0.45
             : ((rival.id % 3) - 1) * 1.4;
 
-        // Target bridge-gap ramps always & regular/curved ramps frequently for Asphalt-style jumps
-        const upcomingRamp = ramps.find((r) => {
-          const d = this.track.signedDeltaS(rival.trackS, r.sStart);
-          return d > 4 && d < 55 && (r.type === 'bridge' || (r.id + rival.id) % 3 !== 0);
-        });
-        if (upcomingRamp) {
-          desiredLat = upcomingRamp.latCenter;
-          if (upcomingRamp.type === 'bridge') {
-            targetSpeed = Math.max(targetSpeed, 185);
+        // Steer cleanly left into Upper Express Fork OR stay right on Lower Tunnel route
+        if (segId === 'main' && branch) {
+          const distToSplit = branch.splitS - rival.trackS;
+          if (distToSplit > -18 && distToSplit < 55) {
+            desiredLat = rival.preferUpperBranch ? -maxLat * 0.65 : maxLat * 0.55;
           }
         }
 
-        // Avoid static obstacles & slow vehicles ahead within 38m
+        const upcomingRamp = ramps.find((r) => {
+          const d = this.track.signedDeltaS(rival.trackS, r.sStart, segId);
+          return d > 4 && d < 55 && (r.type === 'bridge' || r.type === 'upper' || (r.id + rival.id) % 2 === 0);
+        });
+        if (upcomingRamp) {
+          desiredLat = upcomingRamp.latCenter;
+          if (upcomingRamp.type === 'bridge' || upcomingRamp.type === 'upper') {
+            targetSpeed = Math.max(targetSpeed, 188);
+          }
+        }
+
+        // Only avoid obstacles, traffic, and rivals on the SAME 3D road segment!
         const hazards = [];
         for (const obs of obstacles) {
-          if (obs.knocked || obs.type === 'cone') continue;
-          const ds = this.track.signedDeltaS(rival.trackS, obs.s);
+          if (obs.knocked || obs.type === 'cone' || obs.segmentId !== segId) continue;
+          const ds = this.track.signedDeltaS(rival.trackS, obs.s, segId);
           if (ds > 2 && ds < 40) {
             hazards.push({ lat: obs.lateralOffset, w: obs.halfW + 1.35 });
           }
         }
-        for (const v of trafficVehicles) {
-          const ds = this.track.signedDeltaS(rival.trackS, v.trackS);
-          if (ds > 2 && ds < 36) {
-            hazards.push({ lat: v.lateralOffset, w: v.spec.width * 0.55 + 1.2 });
+        if (segId === 'main') {
+          for (const v of trafficVehicles) {
+            const ds = this.track.signedDeltaS(rival.trackS, v.trackS, 'main');
+            if (ds > 2 && ds < 36) {
+              hazards.push({ lat: v.lateralOffset, w: v.spec.width * 0.55 + 1.2 });
+            }
           }
         }
         for (const other of this.rivals) {
-          if (other === rival) continue;
-          const ds = this.track.signedDeltaS(rival.trackS, other.trackS);
+          if (other === rival || other.segmentId !== segId) continue;
+          const ds = this.track.signedDeltaS(rival.trackS, other.trackS, segId);
           if (ds > 1 && ds < 22) {
             hazards.push({ lat: other.lateralOffset, w: 2.3 });
           }
         }
-        const playerDs = this.track.signedDeltaS(rival.trackS, playerS);
-        if (playerDs > 1 && playerDs < 18) {
-          hazards.push({ lat: playerLat, w: 2.3 });
+        if (playerSegmentId === segId) {
+          const playerDs = this.track.signedDeltaS(rival.trackS, playerS, segId);
+          if (playerDs > 1 && playerDs < 18) {
+            hazards.push({ lat: playerLat, w: 2.3 });
+          }
         }
 
-        const isClear = (candLat) =>
-          !hazards.some((h) => Math.abs(candLat - h.lat) < h.w);
+        const isClear = (candLat) => !hazards.some((h) => Math.abs(candLat - h.lat) < h.w);
 
         if (!isClear(desiredLat)) {
           const candidates = [-maxLat * 0.72, -maxLat * 0.25, 0, maxLat * 0.25, maxLat * 0.72];
@@ -393,22 +403,34 @@ export class RaceManager {
       const step = (rival.currentSpeedKmh / 3.6) * dt;
 
       const prevS = rival.trackS;
-      rival.trackS = this.track.wrapS(rival.trackS + step);
-      if (prevS > L * 0.75 && rival.trackS < L * 0.25) {
+      rival.trackS = this.track.wrapS(rival.trackS + step, segId);
+      if (seg.isLoop && prevS > L * 0.75 && rival.trackS < L * 0.25) {
         rival.completedLaps += 1;
       }
-      rival.totalProgress = rival.completedLaps * L + rival.trackS;
+
+      if (!rival.isAirborne && !rival.onTunnelRoof) {
+        const fork = this.track.checkForkOrMerge(rival.segmentId, rival.trackS, rival.lateralOffset);
+        if (fork && fork.segmentId !== rival.segmentId) {
+          rival.segmentId = fork.segmentId;
+          rival.trackS = fork.s;
+          rival.lateralOffset = fork.lateralOffset;
+        }
+      }
+
+      rival.totalProgress =
+        rival.completedLaps + this.track.getProgressFraction(rival.segmentId, rival.trackS);
 
       const dl = rival.targetLateral - rival.lateralOffset;
       rival.lateralOffset += dl * (1 - Math.exp(-4.6 * dt));
       rival.lateralOffset = THREE.MathUtils.clamp(rival.lateralOffset, -maxLat, maxLat);
 
-      // AI Ramp Launch, Tunnel Roof Riding, Airborne Gravity & Barrel Roll Physics
+      // AI Ramp Launch, Tunnel Roof Riding, Airborne Gravity & Multi-Level Landing Physics
+      const activeSegId = rival.segmentId;
       const rampHit = rampManager
-        ? rampManager.getRampAt(rival.trackS, rival.lateralOffset, this.track)
+        ? rampManager.getRampAt(rival.trackS, rival.lateralOffset, this.track, activeSegId)
         : null;
-      const gapHere = this.track.getGapAt(rival.trackS);
-      const tunnelHere = this.track.getTunnelAt(rival.trackS);
+      const gapHere = this.track.getGapAt(rival.trackS, activeSegId);
+      const tunnelHere = this.track.getTunnelAt(rival.trackS, activeSegId);
       const speedMs = rival.currentSpeedKmh / 3.6;
 
       if (!rival.isAirborne) {
@@ -462,11 +484,13 @@ export class RaceManager {
             rival.airRoll = THREE.MathUtils.lerp(rival.airRoll, nearestTurn, 1 - Math.exp(-10 * dt));
           }
         }
+
         const roofFloor =
           tunnelHere && (rival.onTunnelRoof || rival.airY >= TUNNEL_ROOF_Y - 1.2)
             ? TUNNEL_ROOF_Y
             : 0;
         const floorY = gapHere ? -4.0 : Math.max(roofFloor, rampHit ? rampHit.surfaceY : 0);
+
         if (!gapHere && rival.airY <= floorY) {
           rival.onTunnelRoof = Boolean(tunnelHere && floorY >= TUNNEL_ROOF_Y - 0.1);
           rival.airY = floorY;
@@ -476,7 +500,7 @@ export class RaceManager {
           rival.airRoll = 0;
           rival.airRollVel = 0;
         } else if (gapHere && rival.airY <= -1.8) {
-          rival.trackS = this.track.wrapS(gapHere.endS + 4);
+          rival.trackS = this.track.wrapS(gapHere.endS + 4, 'main');
           rival.airY = 0;
           rival.verticalVel = 0;
           rival.isAirborne = false;
@@ -490,7 +514,8 @@ export class RaceManager {
         rival.lateralOffset,
         yaw,
         rival.assembly.root.position,
-        this._tmpQuat
+        this._tmpQuat,
+        rival.segmentId
       );
       rival.assembly.root.position.addScaledVector(fr.up, rival.airY);
       rival.assembly.root.quaternion.copy(this._tmpQuat);

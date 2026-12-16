@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v5-jumpfix';
+const CACHE_NAME = 'racing-carx-v6-multilevel';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
