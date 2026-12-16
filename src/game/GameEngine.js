@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoadManager } from './RoadManager';
 import { TrackSystem } from './TrackSystem';
+import { RampManager } from './RampManager';
 import { ObstacleManager } from './ObstacleManager';
 import { CameraController } from './CameraController';
 import { PlayerCar } from './PlayerCar';
@@ -107,6 +108,7 @@ export class GameEngine {
       this.trackSystem
     );
     this.obstacleManager = new ObstacleManager(this.scene);
+    this.rampManager = new RampManager(this.scene);
     this.cameraController = new CameraController(this.camera);
     this.playerCar = new PlayerCar(
       this.scene,
@@ -203,7 +205,9 @@ export class GameEngine {
       seg.visible = visible;
     }
     this.obstacleManager.rootGroup.visible = visible;
+    this.rampManager.rootGroup.visible = visible;
     this.playerCar.group.visible = visible;
+    if (this.playerCar.airShadow) this.playerCar.airShadow.visible = visible;
   }
 
   rebuildRoad() {
@@ -217,11 +221,14 @@ export class GameEngine {
       this.timeOfDay,
       this.trackSystem
     );
+    this.rampManager.populateForTrack(this.trackSystem);
     this.obstacleManager.populateForTrack(
       this.trackSystem,
-      this.mode === 'playing' ? this.gameMode : 'freedrive'
+      this.mode === 'playing' ? this.gameMode : 'freedrive',
+      this.rampManager
     );
     this.roadManager.rootGroup.visible = this.mode !== 'garage';
+    this.rampManager.rootGroup.visible = this.mode !== 'garage';
     this.obstacleManager.rootGroup.visible = this.mode === 'playing';
     this.playerCar.syncToTrack(this.trackSystem);
   }
@@ -472,6 +479,9 @@ export class GameEngine {
       isNitroActive: this.playerCar.isNitroActive,
       isBraking: this.playerCar.isBraking,
       isDrifting: this.playerCar.isDrifting,
+      isAirborne: this.playerCar.isAirborne,
+      airTime: this.playerCar.airTime,
+      barrelRolls: this.playerCar.barrelRolls,
       steerFactor: this.playerCar.steerFactor,
       damageLevel: this.playerCar.damageLevel,
       oilSlip: this.playerCar.oilSlipTimer > 0,
@@ -609,6 +619,9 @@ export class GameEngine {
       isNitroActive: carState.isNitroActive,
       isBraking: carState.isBraking,
       isDrifting: carState.isDrifting,
+      isAirborne: Boolean(carState.isAirborne),
+      airTime: Number((carState.airTime || 0).toFixed(2)),
+      barrelRolls: carState.barrelRolls || 0,
       damageLevel: Math.round(carState.damageLevel || 0),
       oilSlip: Boolean(carState.oilSlip),
       crashFlash: this.crashFlashTimer > 0,
@@ -783,9 +796,44 @@ export class GameEngine {
         const prevS = this.playerCar.trackS;
         this.inputController.step(dt);
         const input = this.inputController.getInput();
-        carState = this.playerCar.update(input, dt, this.trackSystem);
+        carState = this.playerCar.update(input, dt, this.trackSystem, this.rampManager);
         const L = this.trackSystem.totalLength;
         const frame = this.trackSystem.sampleAt(this.playerCar.trackS);
+
+        // Ramp launch, landing & gap recovery events
+        if (carState.jumpLaunched) {
+          this.audioManager.playJumpLaunch(carState.jumpLaunched.isBarrelRoll);
+          this.particleFX.emitCrashBurst(this.playerCar.position, 'light');
+          if (carState.jumpLaunched.isBarrelRoll) {
+            this.showBonusPopup('BARREL ROLL LAUNCH!');
+          }
+        }
+        if (carState.landingInfo) {
+          const { airTime, barrelRolls, isPerfect, impactSpeed } = carState.landingInfo;
+          this.particleFX.emitLandingDust(this.playerCar.position, impactSpeed);
+          this.audioManager.playLanding(isPerfect);
+          this.cameraController.triggerShake(isPerfect ? 0.18 : 0.46, 0.25);
+          if (barrelRolls > 0) {
+            const pts = barrelRolls * 300;
+            this.scoreFloat += pts;
+            this.runCoins += barrelRolls * 25;
+            this.showBonusPopup(`BARREL ROLL ×${barrelRolls} · +${pts}`);
+          } else if (isPerfect && airTime > 0.4) {
+            const pts = Math.round(airTime * 180);
+            this.scoreFloat += pts;
+            this.showBonusPopup(`AIR TIME ${airTime.toFixed(2)}s · PERFECT!`);
+          } else if (!isPerfect) {
+            this.crashFlashTimer = 0.2;
+            this.showBonusPopup('HARD LANDING!');
+          }
+        }
+        if (carState.fellInGap) {
+          this.particleFX.emitCrashBurst(this.playerCar.position, 'heavy');
+          this.audioManager.playImpact('heavy');
+          this.cameraController.triggerShake(0.65, 0.45);
+          this.crashFlashTimer = 0.35;
+          this.showBonusPopup('GAP MISSED — RECOVERING!');
+        }
 
         this.distanceMeters += carState.distanceDelta;
         this.elapsedSeconds += dt;
@@ -892,7 +940,8 @@ export class GameEngine {
             this.playerCar.lateralOffset,
             activeTraffic,
             activeObstacles,
-            dt
+            dt,
+            this.rampManager
           );
           this.racePos = this.raceManager.getPlayerPosition(playerTotalProg);
           if (this.racePos < this.lastRacePos) {
@@ -904,6 +953,7 @@ export class GameEngine {
           const rivalHit = this.raceManager.checkRivalCollision(
             this.playerCar.trackS,
             this.playerCar.lateralOffset,
+            this.playerCar.airY,
             carState.speedKmh,
             carState.isNitroActive
           );
@@ -934,6 +984,7 @@ export class GameEngine {
         const collision = this.collisionSystem.check({
           playerS: this.playerCar.trackS,
           playerLat: this.playerCar.lateralOffset,
+          playerAirY: this.playerCar.airY,
           playerSpeedKmh: carState.speedKmh,
           trackSystem: this.trackSystem,
           trafficVehicles: activeTraffic,
@@ -1090,6 +1141,7 @@ export class GameEngine {
     this.playerCar.dispose();
     this.trafficManager.dispose();
     this.obstacleManager.dispose();
+    this.rampManager.dispose();
     this.coinManager.dispose();
     this.raceManager.dispose();
     this.garageStage.dispose();

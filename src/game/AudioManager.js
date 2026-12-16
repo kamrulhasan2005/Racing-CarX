@@ -293,6 +293,19 @@ export class AudioManager {
     setTimeout(() => this.playTone(720, 1080, 0.16, 'triangle', 0.22), 70);
   }
 
+  playJumpLaunch(isBarrelRoll = false) {
+    if (!this.enabled || !this.isInitialized || !this.ctx) return;
+    this.playTone(220, isBarrelRoll ? 780 : 540, 0.22, 'triangle', 0.2);
+  }
+
+  playLanding(isPerfect = true) {
+    if (!this.enabled || !this.isInitialized || !this.ctx) return;
+    this.playTone(isPerfect ? 130 : 105, 42, isPerfect ? 0.18 : 0.26, 'sine', isPerfect ? 0.26 : 0.36);
+    if (isPerfect) {
+      setTimeout(() => this.playTone(620, 930, 0.12, 'triangle', 0.16), 60);
+    }
+  }
+
   playImpact(severity = 'medium') {
     if (!this.enabled || !this.isInitialized || !this.ctx || !this.noiseBuffer) return;
     if (severity === 'light') {

@@ -167,7 +167,7 @@ function createCheckpointBannerTexture() {
 /**
  * Builds an indexed ribbon BufferGeometry along consecutive track rings.
  */
-function buildStripGeometry(rings, getLeftRightFn, uvScaleU = 1, uvScaleV = 0.05) {
+function buildStripGeometry(rings, getLeftRightFn, uvScaleU = 1, uvScaleV = 0.05, skipQuadFn = null) {
   const positions = [];
   const normals = [];
   const uvs = [];
@@ -182,6 +182,7 @@ function buildStripGeometry(rings, getLeftRightFn, uvScaleU = 1, uvScaleV = 0.05
   }
 
   for (let i = 0; i < rings.length - 1; i += 1) {
+    if (skipQuadFn && skipQuadFn(rings[i], rings[i + 1])) continue;
     const a = i * 2;
     const b = i * 2 + 1;
     const c = (i + 1) * 2;
@@ -388,6 +389,8 @@ export class RoadManager {
       });
     }
 
+    const skipGapQuad = (r0, r1) => Boolean(this.track.getGapAt((r0.s + r1.s) * 0.5));
+
     const chunkSize = 32;
     for (let start = 0; start < ringCount; start += chunkSize) {
       const end = Math.min(ringCount, start + chunkSize);
@@ -403,7 +406,8 @@ export class RoadManager {
             up: r.up,
           }),
           1,
-          0.055
+          0.055,
+          skipGapQuad
         )
       );
       const roadMesh = new THREE.Mesh(roadGeo, this.roadMat);
@@ -424,7 +428,8 @@ export class RoadManager {
               };
             },
             1,
-            0.35
+            0.35,
+            skipGapQuad
           )
         );
         sectorGroup.add(new THREE.Mesh(curbGeo, this.curbMat));
@@ -442,7 +447,8 @@ export class RoadManager {
               };
             },
             1,
-            0.05
+            0.05,
+            skipGapQuad
           )
         );
         const shoulderMesh = new THREE.Mesh(shoulderGeo, this.shoulderMat);
@@ -463,7 +469,8 @@ export class RoadManager {
                 : { left: bot, right: top, up: inward };
             },
             1,
-            0.2
+            0.2,
+            skipGapQuad
           )
         );
         sectorGroup.add(new THREE.Mesh(railGeo, this.railMat));
@@ -515,6 +522,7 @@ export class RoadManager {
 
     for (let i = 0; i < totalSteps; i += 1) {
       const s = i * stepM;
+      if (this.track.getGapAt(s)) continue;
       const frame = this.track.getWorldTransform(s, 0, 0, tmpPos, tmpQuat);
       const propGroup = new THREE.Group();
       propGroup.position.copy(frame.center);
@@ -540,12 +548,15 @@ export class RoadManager {
         strip.position.set(0, wallH - 0.45, 0);
         propGroup.add(strip);
       } else if (frame.zone === 'bridge') {
-        const deck = new THREE.Mesh(
-          this.trackGeo(new THREE.BoxGeometry(frame.halfWidth * 2 + 2.8, 0.75, stepM + 1.2)),
-          this.poleMat
-        );
-        deck.position.set(0, -0.45, 0);
-        propGroup.add(deck);
+        const nearGap = this.track.getGapAt(s + stepM * 0.45) || this.track.getGapAt(s - stepM * 0.45);
+        if (!nearGap) {
+          const deck = new THREE.Mesh(
+            this.trackGeo(new THREE.BoxGeometry(frame.halfWidth * 2 + 2.8, 0.75, stepM + 1.2)),
+            this.poleMat
+          );
+          deck.position.set(0, -0.45, 0);
+          propGroup.add(deck);
+        }
 
         if (i % 2 === 0) {
           for (const side of [-1, 1]) {

@@ -2,16 +2,30 @@ import * as THREE from 'three';
 import { getCarById } from '../garage/carCatalog';
 import { buildCarModel } from './CarBuilder';
 
+const GRAVITY = 19.8;
+
 /**
- * Player-controlled 3D car with spline-based circuit physics:
- * speed-dependent steering, tire grip, controlled drifting, centrifugal cornering,
- * body roll/pitch suspension, slope gravity, oil slip, and crash impact reactions.
+ * Player-controlled 3D car with spline circuit handling, 7-ramp jump launch physics,
+ * gravity, limited air steering, barrel rolls, airborne shadow, and suspension landing physics.
  */
 export class PlayerCar {
   constructor(scene, carSpec = getCarById('apex_gt'), customization = {}, upgrades = {}) {
     this.scene = scene;
     this.group = new THREE.Group();
     this.modelAssembly = null;
+
+    // Grounded shadow projection beneath the car (scales/fades when airborne)
+    const shadowGeo = new THREE.CircleGeometry(1.4, 20);
+    shadowGeo.rotateX(-Math.PI / 2);
+    this.shadowMat = new THREE.MeshBasicMaterial({
+      color: '#020617',
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+    });
+    this.airShadow = new THREE.Mesh(shadowGeo, this.shadowMat);
+    this.airShadow.scale.set(0.95, 1, 1.9);
+    this.scene.add(this.airShadow);
 
     // Performance stats (updated by setCarConfig)
     this.speedKmh = 45;
@@ -32,6 +46,18 @@ export class PlayerCar {
     this.headingErr = 0;
     this.spinAngle = 0;
     this.spinVel = 0;
+
+    // Jump & Airborne Physics state
+    this.airY = 0;
+    this.verticalVel = 0;
+    this.isAirborne = false;
+    this.airTime = 0;
+    this.airPitch = 0;
+    this.airRoll = 0;
+    this.airRollVel = 0;
+    this.barrelRolls = 0;
+    this.activeRamp = null;
+    this.wasOverGap = false;
 
     this.nitro = 100;
     this.isNitroActive = false;
@@ -54,6 +80,8 @@ export class PlayerCar {
     this.rightDir = new THREE.Vector3(1, 0, 0);
     this.upDir = new THREE.Vector3(0, 1, 0);
     this._tmpQuat = new THREE.Quaternion();
+    this._shadowPos = new THREE.Vector3();
+    this._shadowQuat = new THREE.Quaternion();
 
     this.setCarConfig(carSpec, customization, upgrades);
     this.reset();
@@ -80,7 +108,11 @@ export class PlayerCar {
     this.nitroAccelRate = this.accelRate + 58 + turboLvl * 8;
     this.handlingSpeed = 7.6 + (carSpec.stats.handling / 100) * 6.0 + handlingLvl * 0.72;
     this.brakeRate = 98 + carSpec.stats.braking * 0.74 + brakesLvl * 12;
-    this.gripStat = THREE.MathUtils.clamp(0.72 + (carSpec.stats.handling / 100) * 0.34 + handlingLvl * 0.03, 0.7, 1.15);
+    this.gripStat = THREE.MathUtils.clamp(
+      0.72 + (carSpec.stats.handling / 100) * 0.34 + handlingLvl * 0.03,
+      0.7,
+      1.15
+    );
 
     const massByShape = { suv: 2050, muscle: 1680, sedan: 1600, grandtourer: 1560 };
     this.massKg = massByShape[carSpec.shape] || 1380;
@@ -92,6 +124,17 @@ export class PlayerCar {
     this.headingErr = 0;
     this.spinAngle = 0;
     this.spinVel = 0;
+
+    this.airY = 0;
+    this.verticalVel = 0;
+    this.isAirborne = false;
+    this.airTime = 0;
+    this.airPitch = 0;
+    this.airRoll = 0;
+    this.airRollVel = 0;
+    this.barrelRolls = 0;
+    this.activeRamp = null;
+    this.wasOverGap = false;
 
     this.group.position.set(initialLateral, 0, 0);
     this.group.rotation.set(0, 0, 0);
@@ -151,15 +194,38 @@ export class PlayerCar {
       this.group.position,
       this._tmpQuat
     );
-    this.group.position.addScaledVector(frame.up, Math.max(-0.08, this.suspBounceY));
+    const verticalOffset = this.airY + Math.max(-0.28, this.suspBounceY);
+    this.group.position.addScaledVector(frame.up, verticalOffset);
     this.group.quaternion.copy(this._tmpQuat);
     this.forwardDir.copy(frame.forward);
     this.rightDir.copy(frame.right);
     this.upDir.copy(frame.up);
+
+    // Update projected ground shadow beneath the car
+    const overGap = Boolean(trackSystem.getGapAt(this.trackS));
+    if (this.airShadow) {
+      this.airShadow.visible = this.group.visible && !overGap;
+      if (this.airShadow.visible) {
+        trackSystem.getWorldTransform(
+          this.trackS,
+          this.lateralOffset,
+          this.headingErr + this.spinAngle,
+          this._shadowPos,
+          this._shadowQuat
+        );
+        this.airShadow.position.copy(this._shadowPos).addScaledVector(frame.up, 0.06);
+        this.airShadow.quaternion.copy(this._shadowQuat);
+        const h = Math.max(0, this.airY);
+        const sScale = Math.max(0.45, 1 - h * 0.055);
+        this.airShadow.scale.set(0.95 * sScale, 1, 1.9 * sScale);
+        this.shadowMat.opacity = Math.max(0.16, 0.52 - h * 0.045);
+      }
+    }
+
     return frame;
   }
 
-  update(input, dt, trackSystem = null) {
+  update(input, dt, trackSystem = null, rampManager = null) {
     if (this.instabilityTimer > 0) this.instabilityTimer = Math.max(0, this.instabilityTimer - dt);
     if (this.oilSlipTimer > 0) this.oilSlipTimer = Math.max(0, this.oilSlipTimer - dt);
     if (this.barrierCooldown > 0) this.barrierCooldown = Math.max(0, this.barrierCooldown - dt);
@@ -175,16 +241,22 @@ export class PlayerCar {
     if (this.isNitroActive) {
       this.nitro = Math.max(0, this.nitro - 24 * dt);
     } else {
-      // Drifting recharges nitro faster!
       const regenRate = this.isDrifting ? 18.5 : 8.5;
       this.nitro = Math.min(100, this.nitro + regenRate * dt);
     }
 
-    this.isBraking = input.brake && this.speedKmh > 0.5;
+    this.isBraking = !this.isAirborne && input.brake && this.speedKmh > 0.5;
     const topSpeed = this.isNitroActive ? this.nitroTopSpeedKmh : this.baseTopSpeedKmh;
 
     let targetPitch = 0;
-    if (input.brake) {
+    if (this.isAirborne) {
+      // Preserve forward speed in air; nitro still accelerates forward!
+      if (this.isNitroActive) {
+        this.speedKmh = Math.min(topSpeed + 14, this.speedKmh + this.nitroAccelRate * 0.72 * dt);
+      } else {
+        this.speedKmh = Math.max(25, this.speedKmh - 3.5 * dt);
+      }
+    } else if (input.brake) {
       this.speedKmh = Math.max(this.minSpeedKmh, this.speedKmh - this.brakeRate * dt);
       targetPitch = -0.028;
     } else if (this.isNitroActive) {
@@ -201,8 +273,7 @@ export class PlayerCar {
       this.speedKmh = Math.max(this.minSpeedKmh, this.speedKmh - this.coastDragRate * dt);
     }
 
-    // Uphill/downhill slope gravity influence
-    if (this.speedKmh > 5) {
+    if (!this.isAirborne && this.speedKmh > 5) {
       this.speedKmh = Math.max(0, this.speedKmh - slope * 26 * dt);
     }
 
@@ -214,8 +285,7 @@ export class PlayerCar {
       if (input.right) rawSteer += 1;
     }
 
-    // Wobble steering slightly during crash instability or oil spill
-    if (this.instabilityTimer > 0) {
+    if (this.instabilityTimer > 0 && !this.isAirborne) {
       const wobble = Math.sin(performance.now() * 0.028) * 0.28 * Math.min(1, this.instabilityTimer * 1.5);
       rawSteer = THREE.MathUtils.clamp(rawSteer * 0.65 + wobble, -1, 1);
     }
@@ -228,37 +298,44 @@ export class PlayerCar {
     const highSpeedDamp = 1 - Math.max(0, (this.speedKmh - 190) / 360) * 0.28;
     const minSteerAuthority = this.speedKmh > 2 ? 0.36 : 0;
 
-    // Controlled Drifting when steering hard on high speed / curves / braking
+    // Limited air steering when airborne; full drift/grip physics on ground
+    const airControlScale = this.isAirborne ? 0.34 : 1.0;
+
     const curveLoad = Math.abs(curvature) * speedMs;
     this.isDrifting =
+      !this.isAirborne &&
       this.speedKmh > 95 &&
       Math.abs(this.steerFactor) > 0.52 &&
       (this.isBraking || curveLoad > 0.35 || this.oilSlipTimer > 0);
 
     const effectiveGrip =
-      this.gripStat * (this.oilSlipTimer > 0 ? 0.38 : this.isDrifting ? 0.82 : 1.0) * (this.instabilityTimer > 0 ? 0.65 : 1.0);
+      this.gripStat *
+      (this.oilSlipTimer > 0 ? 0.38 : this.isDrifting ? 0.82 : 1.0) *
+      (this.instabilityTimer > 0 ? 0.65 : 1.0);
 
-    // Driver steering lateral velocity + real centrifugal curve push balanced by track banking
-    const steerAuthority = (minSteerAuthority + speedRatio * 0.85) * this.handlingSpeed * highSpeedDamp * effectiveGrip;
+    const steerAuthority =
+      (minSteerAuthority + speedRatio * 0.85) *
+      this.handlingSpeed *
+      highSpeedDamp *
+      effectiveGrip *
+      airControlScale;
     const targetDriverLat = this.steerFactor * steerAuthority;
 
-    // Curvature > 0 = turning right -> centrifugal pushes LEFT (-right); banking pushes INWARD (+right)
-    const centrifugalAccel =
-      -curvature * speedMs * speedMs * 0.165 + Math.sin(bankAngle) * 7.5;
+    const centrifugalAccel = this.isAirborne
+      ? 0
+      : -curvature * speedMs * speedMs * 0.165 + Math.sin(bankAngle) * 7.5;
 
-    const latFollow = 1 - Math.exp(-(this.oilSlipTimer > 0 ? 3.2 : this.isDrifting ? 6.0 : 10.5) * dt);
+    const latFollow = 1 - Math.exp(-(this.isAirborne ? 4.5 : this.oilSlipTimer > 0 ? 3.2 : this.isDrifting ? 6.0 : 10.5) * dt);
     this.lateralVelocity = THREE.MathUtils.lerp(this.lateralVelocity, targetDriverLat, latFollow);
     this.lateralVelocity += centrifugalAccel * dt;
     this.lateralVelocity = THREE.MathUtils.clamp(this.lateralVelocity, -24, 24);
 
-    // Slight corner scrubbing when drifting fast
     if (this.isDrifting && !this.isNitroActive) {
       this.speedKmh = Math.max(45, this.speedKmh - Math.abs(this.steerFactor) * 8.5 * dt);
     }
 
     this.lateralOffset += this.lateralVelocity * dt;
 
-    // Spin recovery & heading alignment along track tangent
     if (Math.abs(this.spinVel) > 0.05 || Math.abs(this.spinAngle) > 0.01) {
       this.spinAngle += this.spinVel * dt;
       this.spinVel *= Math.exp(-3.8 * dt);
@@ -271,13 +348,13 @@ export class PlayerCar {
 
     const driftSlipYaw = this.isDrifting ? -this.steerFactor * 0.16 : 0;
     const desiredHeading = THREE.MathUtils.clamp(
-      -this.steerFactor * 0.095 * (0.2 + speedRatio * 0.8) + driftSlipYaw,
+      -this.steerFactor * 0.095 * (0.2 + speedRatio * 0.8) * (this.isAirborne ? 0.55 : 1) + driftSlipYaw,
       -0.36,
       0.36
     );
     this.headingErr = THREE.MathUtils.lerp(this.headingErr, desiredHeading, 1 - Math.exp(-7.5 * dt));
 
-    // Track Boundary / Guardrail Collision Response
+    // Guardrail boundary collision
     const maxLat = Math.max(2.6, halfWidth - 1.15);
     let hitBarrier = null;
     if (Math.abs(this.lateralOffset) > maxLat) {
@@ -287,7 +364,7 @@ export class PlayerCar {
       this.lateralVelocity = -side * Math.max(1.8, wallSpeed * 0.42);
       this.steerFactor = side > 0 ? Math.min(0, this.steerFactor) : Math.max(0, this.steerFactor);
 
-      if (this.barrierCooldown <= 0 && this.speedKmh > 50) {
+      if (!this.isAirborne && this.barrierCooldown <= 0 && this.speedKmh > 50) {
         this.barrierCooldown = 0.35;
         const severity = wallSpeed > 7.5 || this.speedKmh > 190 ? 'medium' : 'light';
         this.speedKmh = Math.max(35, this.speedKmh * (severity === 'medium' ? 0.84 : 0.94));
@@ -301,28 +378,169 @@ export class PlayerCar {
     const forwardStep = speedMs * dt;
     if (trackSystem) {
       this.trackS = trackSystem.wrapS(this.trackS + forwardStep);
-      this.syncToTrack(trackSystem);
     } else {
-      this.group.position.x = this.lateralOffset;
       this.group.position.z -= forwardStep;
-      this.group.rotation.y = this.headingErr + this.spinAngle;
     }
 
-    // Suspension bounce & body roll/pitch
-    this.suspVelY += (-this.suspBounceY * 140 - this.suspVelY * 14) * dt;
+    // --- JUMP RAMP, AIRBORNE & LANDING PHYSICS ---
+    let jumpLaunched = null;
+    let landingInfo = null;
+    let fellInGap = null;
+
+    const gapHere = trackSystem ? trackSystem.getGapAt(this.trackS) : null;
+    const rampHit =
+      trackSystem && rampManager
+        ? rampManager.getRampAt(this.trackS, this.lateralOffset, trackSystem)
+        : null;
+
+    if (!this.isAirborne) {
+      if (rampHit) {
+        this.airY = rampHit.surfaceY;
+        this.activeRamp = rampHit.ramp;
+        this.airPitch = rampHit.slopeAngle * 0.85;
+        this.airRoll = rampHit.ramp.barrelRollDir !== 0
+          ? rampHit.u * rampHit.ramp.barrelRollDir * 0.35
+          : 0;
+
+        // Trigger launch right at the ramp lip!
+        if (rampHit.u >= 0.94 && this.speedKmh >= 48) {
+          this.launchFromRamp(rampHit.ramp, speedMs, rawSteer);
+          jumpLaunched = {
+            rampType: rampHit.ramp.type,
+            isBarrelRoll: Math.abs(this.airRollVel) > 1,
+          };
+        }
+      } else if (this.activeRamp) {
+        const ramp = this.activeRamp;
+        if (this.speedKmh >= 48) {
+          this.launchFromRamp(ramp, speedMs, rawSteer);
+          jumpLaunched = {
+            rampType: ramp.type,
+            isBarrelRoll: Math.abs(this.airRollVel) > 1,
+          };
+        } else {
+          this.airY = 0;
+          this.activeRamp = null;
+        }
+      } else if (gapHere) {
+        // Drove off edge of broken gap without launching high enough
+        this.isAirborne = true;
+        this.verticalVel = -1.5;
+        this.airTime = 0;
+      } else {
+        this.airY = THREE.MathUtils.lerp(this.airY, 0, 1 - Math.exp(-18 * dt));
+        this.airPitch = THREE.MathUtils.lerp(this.airPitch, 0, 1 - Math.exp(-12 * dt));
+        this.airRoll = THREE.MathUtils.lerp(this.airRoll, 0, 1 - Math.exp(-12 * dt));
+      }
+    } else {
+      // In-Air Trajectory
+      this.verticalVel -= GRAVITY * dt;
+      this.airY += this.verticalVel * dt;
+      this.airTime += dt;
+
+      // Smooth parabolic pitch tilt & optional barrel roll rotation
+      const targetAirPitch = THREE.MathUtils.clamp(this.verticalVel * 0.032, -0.34, 0.48);
+      this.airPitch = THREE.MathUtils.lerp(this.airPitch, targetAirPitch, 1 - Math.exp(-6 * dt));
+
+      if (Math.abs(this.airRollVel) > 0.1) {
+        this.airRoll += this.airRollVel * dt;
+        this.barrelRolls = Math.max(
+          this.barrelRolls,
+          Math.floor((Math.abs(this.airRoll) + 0.45) / (Math.PI * 2))
+        );
+        // Smoothly assist leveling near touchdown
+        if (this.airY < 1.5 && this.verticalVel < 0) {
+          const nearestTurn = Math.round(this.airRoll / (Math.PI * 2)) * (Math.PI * 2);
+          this.airRoll = THREE.MathUtils.lerp(this.airRoll, nearestTurn, 1 - Math.exp(-10 * dt));
+        }
+      } else if (Math.abs(this.steerFactor) > 0.25) {
+        this.airRoll = THREE.MathUtils.lerp(
+          this.airRoll,
+          -this.steerFactor * 0.16,
+          1 - Math.exp(-6 * dt)
+        );
+      }
+
+      const groundFloor = gapHere ? -4.5 : rampHit ? rampHit.surfaceY : 0;
+
+      if (gapHere && this.airY <= -1.8) {
+        // Fell short in canyon/bridge gap -> dramatic recovery onto landing deck
+        fellInGap = { gap: gapHere };
+        this.trackS = trackSystem.wrapS(gapHere.endS + 4.5);
+        this.airY = 0.2;
+        this.verticalVel = 0;
+        this.isAirborne = false;
+        this.airTime = 0;
+        this.airPitch = 0;
+        this.airRoll = 0;
+        this.airRollVel = 0;
+        this.barrelRolls = 0;
+        this.speedKmh = Math.max(55, this.speedKmh * 0.55);
+        this.instabilityTimer = 0.55;
+        this.damageLevel = Math.min(100, this.damageLevel + 16);
+      } else if (!gapHere && this.airY <= groundFloor) {
+        // Touchdown Landing Physics!
+        const impactSpeed = Math.abs(this.verticalVel);
+        const twoPi = Math.PI * 2;
+        const normRoll = ((this.airRoll % twoPi) + twoPi) % twoPi;
+        const rollErr = Math.min(normRoll, twoPi - normRoll);
+        const isPerfect = rollErr < 0.7 && impactSpeed < 16.5;
+
+        this.suspVelY = -Math.min(7.8, impactSpeed * 0.48);
+        this.suspBounceY = -0.22;
+
+        if (isPerfect) {
+          this.speedKmh = Math.max(40, this.speedKmh * 0.98);
+          if (this.airTime > 0.35) {
+            this.nitro = Math.min(100, this.nitro + (this.barrelRolls > 0 ? 22 : 12));
+          }
+        } else {
+          const lossFactor = THREE.MathUtils.clamp(0.92 - Math.max(0, impactSpeed - 12) * 0.018, 0.72, 0.9);
+          this.speedKmh = Math.max(35, this.speedKmh * lossFactor);
+          this.instabilityTimer = Math.max(this.instabilityTimer, 0.35);
+          this.damageLevel = Math.min(100, this.damageLevel + 5);
+        }
+
+        if (this.airTime > 0.16) {
+          landingInfo = {
+            airTime: this.airTime,
+            barrelRolls: this.barrelRolls,
+            isPerfect,
+            impactSpeed,
+          };
+        }
+
+        this.airY = groundFloor;
+        this.verticalVel = 0;
+        this.isAirborne = false;
+        this.airTime = 0;
+        this.airPitch = 0;
+        this.airRoll = 0;
+        this.airRollVel = 0;
+        this.barrelRolls = 0;
+        this.activeRamp = null;
+      }
+    }
+
+    if (trackSystem) {
+      this.syncToTrack(trackSystem);
+    }
+
+    // Suspension spring & body roll/pitch + airborne pitch/roll
+    this.suspVelY += (-this.suspBounceY * 140 - this.suspVelY * 13) * dt;
     this.suspBounceY += this.suspVelY * dt;
     if (Math.abs(this.suspBounceY) < 0.001 && Math.abs(this.suspVelY) < 0.01) {
       this.suspBounceY = 0;
       this.suspVelY = 0;
     }
 
-    const lateralG = (this.steerFactor * speedRatio + curvature * speedMs * 0.25);
+    const lateralG = this.isAirborne ? 0 : this.steerFactor * speedRatio + curvature * speedMs * 0.25;
     const targetRoll = THREE.MathUtils.clamp(-lateralG * 0.068, -0.1, 0.1);
     this.rollAngle = THREE.MathUtils.lerp(this.rollAngle, targetRoll, 1 - Math.exp(-8 * dt));
     this.pitchAngle = THREE.MathUtils.lerp(this.pitchAngle, targetPitch, 1 - Math.exp(-8.5 * dt));
 
-    this.modelAssembly.chassisGroup.rotation.z = this.rollAngle;
-    this.modelAssembly.chassisGroup.rotation.x = this.pitchAngle;
+    this.modelAssembly.chassisGroup.rotation.z = this.rollAngle + this.airRoll;
+    this.modelAssembly.chassisGroup.rotation.x = this.pitchAngle + this.airPitch;
 
     const wheelSteerRad = -this.steerFactor * 0.34;
     for (const pivot of this.modelAssembly.frontWheelSteerPivots) {
@@ -348,6 +566,10 @@ export class PlayerCar {
       distanceDelta: forwardStep,
       trackS: this.trackS,
       lateralOffset: this.lateralOffset,
+      airY: this.airY,
+      isAirborne: this.isAirborne,
+      airTime: this.airTime,
+      barrelRolls: this.barrelRolls,
       speedKmh: this.speedKmh,
       nitro: this.nitro,
       isNitroActive: this.isNitroActive,
@@ -357,7 +579,38 @@ export class PlayerCar {
       damageLevel: this.damageLevel,
       oilSlip: this.oilSlipTimer > 0,
       hitBarrier,
+      jumpLaunched,
+      landingInfo,
+      fellInGap,
     };
+  }
+
+  launchFromRamp(ramp, speedMs, rawSteer) {
+    this.isAirborne = true;
+    this.activeRamp = null;
+    this.airTime = 0;
+    this.barrelRolls = 0;
+    this.airY = Math.max(this.airY, ramp.height);
+
+    const upVel = THREE.MathUtils.clamp(
+      speedMs * Math.sin(ramp.slopeAngle) * ramp.boost + 3.4,
+      5.5,
+      22.0
+    );
+    this.verticalVel = upVel;
+    this.airPitch = ramp.slopeAngle * 1.05;
+
+    if (ramp.barrelRollDir !== 0) {
+      this.airRollVel = ramp.barrelRollDir * 6.35;
+    } else if (
+      Math.abs(rawSteer) > 0.72 &&
+      this.speedKmh > 155 &&
+      (ramp.type === 'mega' || ramp.type === 'cliff' || ramp.type === 'bridge')
+    ) {
+      this.airRollVel = Math.sign(rawSteer) * 6.1;
+    } else {
+      this.airRollVel = 0;
+    }
   }
 
   get position() {
@@ -366,5 +619,8 @@ export class PlayerCar {
 
   dispose() {
     this.scene.remove(this.group);
+    this.scene.remove(this.airShadow);
+    this.airShadow.geometry.dispose();
+    this.shadowMat.dispose();
   }
 }

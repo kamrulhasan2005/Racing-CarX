@@ -83,6 +83,26 @@ export class ParticleFX {
     }
   }
 
+  emitLandingDust(pos, impactSpeed = 10) {
+    const count = Math.min(28, 12 + Math.round(impactSpeed * 0.8));
+    for (let i = 0; i < count; i += 1) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2.5 + Math.random() * 5.5;
+      this.spawnParticle({
+        x: pos.x + (Math.random() - 0.5) * 2.1,
+        y: pos.y + 0.18,
+        z: pos.z + (Math.random() - 0.5) * 2.4,
+        vx: Math.cos(angle) * speed,
+        vy: 0.7 + Math.random() * 1.6,
+        vz: Math.sin(angle) * speed,
+        color: i % 3 === 0 ? '#94a3b8' : '#d6d3d1',
+        life: 0.45 + Math.random() * 0.25,
+        startScale: 1.2,
+        endScale: 3.4,
+      });
+    }
+  }
+
   reset() {
     for (const p of this.particles) {
       p.active = false;
@@ -96,12 +116,13 @@ export class ParticleFX {
     const right = playerCar.rightDir;
     const up = playerCar.upDir;
 
-    // Tire smoke when braking hard, drifting, or slipping on oil
+    // Tire smoke when braking hard, drifting, or slipping on oil (only when grounded)
     const needsSmoke =
-      (carState.isBraking && carState.speedKmh > 55) ||
-      carState.isDrifting ||
-      carState.oilSlip ||
-      (Math.abs(carState.steerFactor) > 0.68 && carState.speedKmh > 135);
+      !carState.isAirborne &&
+      ((carState.isBraking && carState.speedKmh > 55) ||
+        carState.isDrifting ||
+        carState.oilSlip ||
+        (Math.abs(carState.steerFactor) > 0.68 && carState.speedKmh > 135));
 
     if (needsSmoke) {
       this.smokeTimer -= dt;

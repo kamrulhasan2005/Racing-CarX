@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v3-circuit';
+const CACHE_NAME = 'racing-carx-v4-jump';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

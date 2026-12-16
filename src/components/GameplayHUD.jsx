@@ -200,6 +200,21 @@ export function GameplayHUD({
               <span className="hud-value score-val">{stats.score.toLocaleString()}</span>
             </div>
           </div>
+
+          {stats.isAirborne && (
+            <div className="hud-air-stunt-stack">
+              <div className="hud-stunt-pill">
+                <span>AIR TIME:</span>
+                <strong>{(stats.airTime || 0).toFixed(2)} s</strong>
+              </div>
+              {stats.barrelRolls > 0 && (
+                <div className="hud-stunt-pill roll">
+                  <span>BARREL ROLL</span>
+                  <strong>×{stats.barrelRolls}</strong>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

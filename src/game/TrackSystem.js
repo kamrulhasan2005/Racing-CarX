@@ -12,26 +12,27 @@ const TRACK_BLUEPRINTS = {
   coastal: {
     name: 'Winding Coastal Highway',
     laps: 2,
+    gapFracs: [0.18],
     points: [
       { x: 0, y: 0, z: 95, hw: 7.4 },
       { x: 0, y: 0, z: 0, hw: 7.4 },
-      { x: 0, y: 1.5, z: -120, hw: 7.4 },
-      // Elevated coastal bridge
-      { x: 32, y: 8.5, z: -245, hw: 5.5, zone: 'bridge' },
-      { x: 118, y: 9.0, z: -360, hw: 5.5, zone: 'bridge' },
-      // Cliffside climb into U-turn hairpin
-      { x: 235, y: 14.5, z: -420, hw: 6.8 },
-      { x: 325, y: 16.0, z: -345, hw: 6.6 },
-      { x: 295, y: 12.0, z: -225, hw: 6.8 },
-      // Fast ocean S-curves downhill
-      { x: 180, y: 5.5, z: -155, hw: 7.2 },
-      { x: 210, y: 3.0, z: -30, hw: 7.2 },
-      { x: 315, y: 2.0, z: 85, hw: 7.0 },
+      { x: 0, y: 2.0, z: -120, hw: 7.4 },
+      // Elevated coastal bridge (with jump gap)
+      { x: 32, y: 10.5, z: -245, hw: 6.0, zone: 'bridge' },
+      { x: 118, y: 11.0, z: -360, hw: 6.0, zone: 'bridge' },
+      // Cliffside climb into U-turn hairpin crest
+      { x: 235, y: 17.5, z: -420, hw: 6.8 },
+      { x: 325, y: 18.0, z: -345, hw: 6.6 },
+      { x: 295, y: 10.0, z: -225, hw: 6.8 },
+      // Deep coastal dip & fast ocean S-curves downhill
+      { x: 180, y: 2.5, z: -155, hw: 7.2 },
+      { x: 210, y: 6.0, z: -30, hw: 7.2 },
+      { x: 315, y: 1.5, z: 85, hw: 7.0 },
       // Seaside cliff tunnel
-      { x: 280, y: 3.5, z: 225, hw: 6.0, zone: 'tunnel' },
-      { x: 165, y: 4.5, z: 300, hw: 6.0, zone: 'tunnel' },
+      { x: 280, y: 4.5, z: 225, hw: 6.0, zone: 'tunnel' },
+      { x: 165, y: 6.5, z: 300, hw: 6.0, zone: 'tunnel' },
       // Narrow headland chicane back to coast straight
-      { x: 42, y: 2.5, z: 285, hw: 5.4, zone: 'narrow' },
+      { x: 42, y: 3.0, z: 285, hw: 5.6, zone: 'narrow' },
       { x: -35, y: 1.0, z: 205, hw: 6.8 },
     ],
   },
@@ -39,24 +40,25 @@ const TRACK_BLUEPRINTS = {
   city: {
     name: 'Modern City Racing Circuit',
     laps: 2,
+    gapFracs: [0.68],
     points: [
       { x: 0, y: 0, z: 95, hw: 7.6 },
       { x: 0, y: 0, z: 0, hw: 7.6 },
       { x: 0, y: 0, z: -135, hw: 7.6 },
-      // Downtown sweeping 90-degree right & boulevard
-      { x: 55, y: 1.0, z: -240, hw: 7.4 },
-      { x: 175, y: 2.5, z: -275, hw: 7.4 },
-      // Technical S-chicane through midtown towers
-      { x: 265, y: 3.0, z: -200, hw: 6.4 },
-      { x: 215, y: 1.5, z: -95, hw: 6.2 },
-      { x: 305, y: 0.5, z: 10, hw: 6.8 },
-      // Underpass city tunnel
-      { x: 315, y: -3.5, z: 135, hw: 6.0, zone: 'tunnel' },
-      { x: 230, y: -3.0, z: 245, hw: 6.0, zone: 'tunnel' },
-      // Sharp hairpin around central plaza
-      { x: 115, y: 0, z: 290, hw: 6.8 },
-      { x: 40, y: 0.5, z: 215, hw: 5.5, zone: 'narrow' },
-      { x: -65, y: 1.0, z: 245, hw: 6.8 },
+      // Elevated city highway crest
+      { x: 55, y: 5.5, z: -240, hw: 7.4 },
+      { x: 175, y: 7.5, z: -275, hw: 7.4 },
+      // Technical S-chicane dip
+      { x: 265, y: 2.0, z: -200, hw: 6.4 },
+      { x: 215, y: 4.5, z: -95, hw: 6.4 },
+      { x: 305, y: 1.0, z: 10, hw: 6.8 },
+      // Underpass city tunnel deep dip
+      { x: 315, y: -4.2, z: 135, hw: 6.0, zone: 'tunnel' },
+      { x: 230, y: -3.5, z: 245, hw: 6.0, zone: 'tunnel' },
+      // Elevated urban overpass gap
+      { x: 115, y: 6.0, z: 290, hw: 6.8, zone: 'bridge' },
+      { x: 40, y: 5.5, z: 215, hw: 5.8, zone: 'bridge' },
+      { x: -65, y: 2.0, z: 245, hw: 6.8 },
       { x: -115, y: 0.5, z: 175, hw: 7.2 },
       { x: -42, y: 0, z: 120, hw: 7.4 },
     ],
@@ -65,26 +67,27 @@ const TRACK_BLUEPRINTS = {
   mountain: {
     name: 'Mountain Racing Track',
     laps: 2,
+    gapFracs: [0.64],
     points: [
       { x: 0, y: 0, z: 95, hw: 7.0 },
       { x: 0, y: 0, z: 0, hw: 7.0 },
-      { x: 0, y: 3.0, z: -120, hw: 6.8 },
-      // Steep alpine ascent & left-right switchback
-      { x: -45, y: 11.0, z: -235, hw: 6.4 },
-      { x: 45, y: 19.0, z: -335, hw: 6.2 },
-      { x: 155, y: 24.0, z: -395, hw: 6.2 },
+      { x: 0, y: 3.5, z: -120, hw: 6.8 },
+      // Steep alpine ascent & switchback crests
+      { x: -45, y: 12.5, z: -235, hw: 6.4 },
+      { x: 45, y: 21.0, z: -335, hw: 6.2 },
+      { x: 155, y: 27.5, z: -395, hw: 6.2 },
       // Tight mountain hairpin summit
-      { x: 255, y: 26.0, z: -340, hw: 5.8 },
+      { x: 255, y: 29.0, z: -340, hw: 6.0 },
       { x: 230, y: 22.0, z: -225, hw: 6.0 },
       // Carved mountain rock tunnel
-      { x: 135, y: 18.0, z: -150, hw: 5.6, zone: 'tunnel' },
-      { x: 185, y: 14.0, z: -35, hw: 5.6, zone: 'tunnel' },
-      // Fast downhill gorge bridge
-      { x: 285, y: 11.0, z: 70, hw: 5.2, zone: 'bridge' },
-      { x: 255, y: 8.5, z: 195, hw: 5.2, zone: 'bridge' },
-      // Sweeping valley hairpin back to base straight
-      { x: 145, y: 4.0, z: 270, hw: 6.6 },
-      { x: 25, y: 1.5, z: 245, hw: 6.4 },
+      { x: 135, y: 17.5, z: -150, hw: 5.8, zone: 'tunnel' },
+      { x: 185, y: 13.5, z: -35, hw: 5.8, zone: 'tunnel' },
+      // Fast downhill gorge bridge with jump gap
+      { x: 285, y: 11.5, z: 70, hw: 5.6, zone: 'bridge' },
+      { x: 255, y: 8.5, z: 195, hw: 5.6, zone: 'bridge' },
+      // Deep valley dip back to base straight
+      { x: 145, y: 1.5, z: 270, hw: 6.6 },
+      { x: 25, y: 3.5, z: 245, hw: 6.4 },
       { x: -35, y: 0.5, z: 175, hw: 6.8 },
     ],
   },
@@ -92,23 +95,24 @@ const TRACK_BLUEPRINTS = {
   countryside: {
     name: 'Countryside Racing Track',
     laps: 2,
+    gapFracs: [0.67],
     points: [
       { x: 0, y: 0, z: 95, hw: 7.4 },
       { x: 0, y: 0, z: 0, hw: 7.4 },
-      { x: 0, y: 1.0, z: -130, hw: 7.4 },
-      // Rolling green valley left sweeper
-      { x: -65, y: 4.5, z: -255, hw: 7.2 },
-      { x: -165, y: 6.0, z: -330, hw: 7.0 },
+      { x: 0, y: 1.5, z: -130, hw: 7.4 },
+      // Rolling green valley crests & dips
+      { x: -65, y: 6.5, z: -255, hw: 7.2 },
+      { x: -165, y: 8.0, z: -330, hw: 7.0 },
       // U-turn around hilltop farm
-      { x: -275, y: 4.0, z: -265, hw: 6.8 },
-      { x: -260, y: 1.5, z: -140, hw: 6.8 },
-      // Flowing S-curves across meadow
-      { x: -155, y: 0.5, z: -70, hw: 7.2 },
-      { x: -210, y: 2.0, z: 50, hw: 7.0 },
-      // Narrow countryside stone/steel bridge
-      { x: -290, y: 5.0, z: 165, hw: 5.2, zone: 'bridge' },
-      { x: -235, y: 4.5, z: 270, hw: 5.2, zone: 'bridge' },
-      // Wide rural fast bend & final village chicane
+      { x: -275, y: 4.5, z: -265, hw: 6.8 },
+      { x: -260, y: 0.5, z: -140, hw: 6.8 },
+      // Flowing S-curves dip across meadow
+      { x: -155, y: 0.0, z: -70, hw: 7.2 },
+      { x: -210, y: 3.5, z: 50, hw: 7.0 },
+      // River bridge with jump gap
+      { x: -290, y: 7.0, z: 165, hw: 5.6, zone: 'bridge' },
+      { x: -235, y: 6.5, z: 270, hw: 5.6, zone: 'bridge' },
+      // Wide rural fast bend
       { x: -115, y: 1.5, z: 300, hw: 7.2 },
       { x: -15, y: 0.5, z: 240, hw: 6.4 },
       { x: 35, y: 0, z: 165, hw: 7.2 },
@@ -118,25 +122,26 @@ const TRACK_BLUEPRINTS = {
   circuit: {
     name: 'Pro GP Circuit',
     laps: 2,
+    gapFracs: [0.62],
     points: [
       { x: 0, y: 0, z: 95, hw: 8.2 },
       { x: 0, y: 0, z: 0, hw: 8.2 },
       { x: 0, y: 0, z: -160, hw: 8.2 },
-      // Turn 1-2 sweeping banked parabolic right
-      { x: 65, y: 2.0, z: -290, hw: 8.0 },
-      { x: 205, y: 4.0, z: -340, hw: 7.8 },
-      // Double hairpin technical arena
+      // Turn 1-2 banked parabolic crest
+      { x: 65, y: 4.0, z: -290, hw: 8.0 },
+      { x: 205, y: 7.0, z: -340, hw: 7.8 },
+      // Double hairpin technical dip
       { x: 325, y: 3.5, z: -270, hw: 7.2 },
-      { x: 295, y: 1.5, z: -155, hw: 7.2 },
-      { x: 185, y: 0.5, z: -115, hw: 7.2 },
-      { x: 170, y: 0.5, z: -5, hw: 6.8 },
-      // Fast GP chicane & under-grandstand tunnel
-      { x: 275, y: 1.5, z: 70, hw: 6.2, zone: 'narrow' },
-      { x: 310, y: -1.5, z: 185, hw: 6.6, zone: 'tunnel' },
-      { x: 215, y: -1.0, z: 285, hw: 7.4 },
+      { x: 295, y: 0.5, z: -155, hw: 7.2 },
+      { x: 185, y: 2.0, z: -115, hw: 7.2 },
+      { x: 170, y: 1.5, z: -5, hw: 6.8 },
+      // Elevated jump bridge & under-grandstand tunnel
+      { x: 275, y: 5.5, z: 70, hw: 6.4, zone: 'bridge' },
+      { x: 310, y: -2.0, z: 185, hw: 6.6, zone: 'tunnel' },
+      { x: 215, y: -1.5, z: 285, hw: 7.4 },
       // High-speed banked parabola onto main pit straight
-      { x: 85, y: 1.0, z: 305, hw: 8.0 },
-      { x: -45, y: 0.5, z: 225, hw: 8.0 },
+      { x: 85, y: 2.5, z: 305, hw: 8.0 },
+      { x: -45, y: 1.0, z: 225, hw: 8.0 },
       { x: -30, y: 0, z: 145, hw: 8.2 },
     ],
   },
@@ -144,22 +149,23 @@ const TRACK_BLUEPRINTS = {
   bridge: {
     name: 'Grand Suspension Circuit',
     laps: 2,
+    gapFracs: [0.22, 0.72],
     points: [
       { x: 0, y: 4.0, z: 95, hw: 7.2, zone: 'bridge' },
       { x: 0, y: 4.0, z: 0, hw: 7.2, zone: 'bridge' },
-      { x: 0, y: 5.5, z: -150, hw: 7.2, zone: 'bridge' },
-      { x: 45, y: 8.0, z: -285, hw: 6.6, zone: 'bridge' },
-      { x: 165, y: 9.0, z: -365, hw: 6.6, zone: 'bridge' },
-      // Harbor island loop
-      { x: 295, y: 5.0, z: -315, hw: 7.0 },
-      { x: 325, y: 2.5, z: -185, hw: 7.0 },
-      { x: 225, y: 2.0, z: -90, hw: 6.8 },
-      { x: 275, y: 2.5, z: 45, hw: 6.4 },
-      // Cross-bay return bridge + underpass
-      { x: 245, y: 6.0, z: 195, hw: 5.4, zone: 'bridge' },
-      { x: 135, y: 5.5, z: 285, hw: 5.4, zone: 'bridge' },
+      { x: 0, y: 6.5, z: -150, hw: 7.2, zone: 'bridge' },
+      { x: 45, y: 10.0, z: -285, hw: 6.6, zone: 'bridge' },
+      { x: 165, y: 11.0, z: -365, hw: 6.6, zone: 'bridge' },
+      // Harbor island dip
+      { x: 295, y: 3.5, z: -315, hw: 7.0 },
+      { x: 325, y: 1.5, z: -185, hw: 7.0 },
+      { x: 225, y: 2.5, z: -90, hw: 6.8 },
+      { x: 275, y: 4.0, z: 45, hw: 6.4 },
+      // Cross-bay return bridge with jump gap
+      { x: 245, y: 8.5, z: 195, hw: 5.8, zone: 'bridge' },
+      { x: 135, y: 8.0, z: 285, hw: 5.8, zone: 'bridge' },
       { x: 10, y: 2.0, z: 265, hw: 6.8 },
-      { x: -45, y: 3.0, z: 175, hw: 7.0 },
+      { x: -45, y: 3.5, z: 175, hw: 7.0 },
     ],
   },
 };
@@ -181,6 +187,7 @@ export class TrackSystem {
     this.samples = [];
     this.checkpoints = [];
     this.turnSigns = [];
+    this.gaps = [];
     this.totalLength = 0;
 
     this.build(blueprint);
@@ -299,6 +306,14 @@ export class TrackSystem {
       s: this.totalLength * frac,
       frac,
     }));
+
+    // Build jumpable Road Gaps (bridge/highway breaks requiring a ramp jump!)
+    const gapFracs = blueprint.gapFracs || [0.65];
+    this.gaps = gapFracs.map((frac) => {
+      const startS = this.totalLength * frac;
+      const length = 19.5;
+      return { startS, endS: startS + length, length };
+    });
 
     // Detect sharp turns / hairpins for road chevron warning signs (~42m before apex)
     this.turnSigns = [];
@@ -437,6 +452,19 @@ export class TrackSystem {
       const dist = (sign.turnS - wrapped + this.totalLength) % this.totalLength;
       if (dist > 12 && dist < 85) {
         return { dir: sign.dir, severity: sign.severity, dist: Math.round(dist) };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns gap object { startS, endS, length } if arc-length s lies inside a jump gap.
+   */
+  getGapAt(s) {
+    const wrapped = this.wrapS(s);
+    for (const gap of this.gaps) {
+      if (wrapped >= gap.startS && wrapped <= gap.endS) {
+        return gap;
       }
     }
     return null;

@@ -133,7 +133,7 @@ export class ObstacleManager {
     return group;
   }
 
-  populateForTrack(trackSystem, gameMode = 'race') {
+  populateForTrack(trackSystem, gameMode = 'race', rampManager = null) {
     this.clearObstacles();
     if (!trackSystem || gameMode === 'freedrive') return;
 
@@ -141,11 +141,21 @@ export class ObstacleManager {
     const tmpPos = new THREE.Vector3();
     const tmpQuat = new THREE.Quaternion();
 
-    // Place well-spaced obstacles starting cleanly past the launch straight (s > 140)
     const spacing = gameMode === 'race' ? 92 : 115;
     let index = 0;
 
     for (let s = 145; s < L - 95; s += spacing) {
+      if (trackSystem.getGapAt(s) || trackSystem.getGapAt(s + 14) || trackSystem.getGapAt(s - 18)) {
+        continue;
+      }
+      if (
+        rampManager &&
+        rampManager.getRamps().some(
+          (r) => Math.abs(trackSystem.signedDeltaS(r.sStart, s)) < r.length + 14
+        )
+      ) {
+        continue;
+      }
       const frame = trackSystem.getWorldTransform(s, 0, 0, tmpPos, tmpQuat);
       const maxOffset = Math.max(1.5, frame.halfWidth - 2.1);
 

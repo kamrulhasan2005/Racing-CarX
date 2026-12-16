@@ -252,6 +252,42 @@ body,
   margin-bottom: 14px;
 }
 
+.hud-air-stunt-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.hud-stunt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.85);
+  border-left: 3px solid #38bdf8;
+  color: #f8fafc;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.hud-stunt-pill strong {
+  color: #38bdf8;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-stunt-pill.roll {
+  border-left-color: #facc15;
+}
+
+.hud-stunt-pill.roll strong {
+  color: #facc15;
+}
+
 .hud-action-row {
   display: flex;
   align-items: center;

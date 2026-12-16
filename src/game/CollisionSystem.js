@@ -11,6 +11,7 @@ export class CollisionSystem {
   check({
     playerS,
     playerLat,
+    playerAirY = 0,
     playerSpeedKmh,
     trackSystem,
     trafficVehicles = [],
@@ -32,7 +33,7 @@ export class CollisionSystem {
       const sumW = this.playerHalfW + vehicle.spec.width * 0.44;
       const sumL = this.playerHalfL + vehicle.spec.length * 0.46;
 
-      if (absDl < sumW && absDs < sumL) {
+      if (absDl < sumW && absDs < sumL && playerAirY < vehicle.spec.height - 0.15) {
         if (vehicle.hitCooldown <= 0) {
           vehicle.hitCooldown = 0.55;
           const relSpeed = Math.max(0, playerSpeedKmh - vehicle.speedKmh);
@@ -78,7 +79,7 @@ export class CollisionSystem {
       const sumW = this.playerHalfW + obs.halfW;
       const sumL = this.playerHalfL + obs.halfL;
 
-      if (absDl < sumW && absDs < sumL) {
+      if (absDl < sumW && absDs < sumL && playerAirY < 1.2) {
         obs.hitCooldown = 0.7;
         if (obs.type === 'oil') {
           oilHit = true;
@@ -107,7 +108,8 @@ export class CollisionSystem {
     for (const coin of coins) {
       const ds = Math.abs(trackSystem.signedDeltaS(playerS, coin.trackS));
       const dl = Math.abs(playerLat - coin.lateralOffset);
-      if (dl < this.playerHalfW + 0.8 && ds < this.playerHalfL + 0.85) {
+      const dy = Math.abs(playerAirY - (coin.airY || 0));
+      if (dl < this.playerHalfW + 0.8 && ds < this.playerHalfL + 0.85 && dy < 1.65) {
         onCoinCollect(coin);
         coinsPicked += 1;
       }

@@ -207,6 +207,7 @@ export class TrafficManager {
 
     const vehicle = available[Math.floor(Math.random() * available.length)];
     const spawnS = trackSystem.wrapS(playerS + 145 + Math.random() * 95);
+    if (trackSystem.getGapAt(spawnS) || trackSystem.getGapAt(spawnS + 15)) return;
 
     const candidateLanes = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
     let chosenLane = -1;
@@ -292,6 +293,11 @@ export class TrafficManager {
 
       const step = (effectiveSpeed / 3.6) * dt;
       item.trackS = trackSystem.wrapS(item.trackS + step);
+      const gap = trackSystem.getGapAt(item.trackS);
+      if (gap) {
+        // Hide/skip smoothly across bridge jump gaps so traffic never floats in mid-air
+        item.trackS = trackSystem.wrapS(gap.endS + 3);
+      }
       const fr = trackSystem.sampleAt(item.trackS);
       const targetLat = LANE_NORM_OFFSETS[item.laneIndex] * Math.max(3.6, fr.halfWidth - 1.35);
       item.lateralOffset += (targetLat - item.lateralOffset) * (1 - Math.exp(-5 * dt));

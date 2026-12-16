@@ -109,6 +109,13 @@ export class RaceManager {
         stunTimer: 0,
         bumpCooldown: 0,
         lastDisplayedRank: i + 1,
+        airY: 0,
+        verticalVel: 0,
+        isAirborne: false,
+        airPitch: 0,
+        airRoll: 0,
+        airRollVel: 0,
+        activeRamp: null,
       });
     }
   }
@@ -143,6 +150,13 @@ export class RaceManager {
       rival.mistakeCheckCooldown = 4 + idx * 1.5;
       rival.stunTimer = 0;
       rival.bumpCooldown = 0;
+      rival.airY = 0;
+      rival.verticalVel = 0;
+      rival.isAirborne = false;
+      rival.airPitch = 0;
+      rival.airRoll = 0;
+      rival.airRollVel = 0;
+      rival.activeRamp = null;
 
       trackSystem.getWorldTransform(
         rival.trackS,
@@ -193,15 +207,16 @@ export class RaceManager {
     });
   }
 
-  checkRivalCollision(playerS, playerLat, playerSpeedKmh, isNitroActive) {
+  checkRivalCollision(playerS, playerLat, playerAirY, playerSpeedKmh, isNitroActive) {
     if (!this.track) return null;
 
     for (const rival of this.rivals) {
       if (rival.bumpCooldown > 0) continue;
       const ds = this.track.signedDeltaS(playerS, rival.trackS);
       const dl = playerLat - rival.lateralOffset;
+      const dy = Math.abs(playerAirY - (rival.airY || 0));
 
-      if (Math.abs(dl) < 1.78 && Math.abs(ds) < 3.95) {
+      if (Math.abs(dl) < 1.78 && Math.abs(ds) < 3.95 && dy < 1.35) {
         rival.bumpCooldown = 0.65;
         const relSpeed = playerSpeedKmh - rival.currentSpeedKmh;
         const pushDir = dl >= 0 ? 1 : -1;
@@ -245,9 +260,10 @@ export class RaceManager {
     });
   }
 
-  update(playerTotalProgress, playerS, playerLat, trafficVehicles, obstacles, dt) {
+  update(playerTotalProgress, playerS, playerLat, trafficVehicles, obstacles, dt, rampManager = null) {
     if (!this.active || !this.track) return;
     const L = this.track.totalLength;
+    const ramps = rampManager ? rampManager.getRamps() : [];
 
     for (const rival of this.rivals) {
       if (rival.bumpCooldown > 0) rival.bumpCooldown = Math.max(0, rival.bumpCooldown - dt);
@@ -309,6 +325,18 @@ export class RaceManager {
           Math.abs(aheadNear.curvature) > 0.007
             ? Math.sign(aheadNear.curvature) * maxLat * 0.45
             : ((rival.id % 3) - 1) * 1.4;
+
+        // Target bridge-gap ramps always & regular/curved ramps frequently for Asphalt-style jumps
+        const upcomingRamp = ramps.find((r) => {
+          const d = this.track.signedDeltaS(rival.trackS, r.sStart);
+          return d > 4 && d < 55 && (r.type === 'bridge' || (r.id + rival.id) % 3 !== 0);
+        });
+        if (upcomingRamp) {
+          desiredLat = upcomingRamp.latCenter;
+          if (upcomingRamp.type === 'bridge') {
+            targetSpeed = Math.max(targetSpeed, 185);
+          }
+        }
 
         // Avoid static obstacles & slow vehicles ahead within 38m
         const hazards = [];
@@ -372,6 +400,69 @@ export class RaceManager {
       rival.lateralOffset += dl * (1 - Math.exp(-4.6 * dt));
       rival.lateralOffset = THREE.MathUtils.clamp(rival.lateralOffset, -maxLat, maxLat);
 
+      // AI Ramp Launch, Airborne Gravity, Barrel Roll & Landing Physics
+      const rampHit = rampManager
+        ? rampManager.getRampAt(rival.trackS, rival.lateralOffset, this.track)
+        : null;
+      const gapHere = this.track.getGapAt(rival.trackS);
+      const speedMs = rival.currentSpeedKmh / 3.6;
+
+      if (!rival.isAirborne) {
+        if (rampHit) {
+          rival.airY = rampHit.surfaceY;
+          rival.activeRamp = rampHit.ramp;
+          rival.airPitch = rampHit.slopeAngle * 0.85;
+          if (rampHit.u >= 0.94 && rival.currentSpeedKmh > 55) {
+            rival.isAirborne = true;
+            rival.verticalVel = THREE.MathUtils.clamp(
+              speedMs * Math.sin(rampHit.slopeAngle) * rampHit.ramp.boost + 3.4,
+              6.0,
+              21.0
+            );
+            rival.airRollVel = rampHit.ramp.barrelRollDir * 6.3;
+            rival.activeRamp = null;
+          }
+        } else if (rival.activeRamp) {
+          rival.isAirborne = true;
+          rival.verticalVel = THREE.MathUtils.clamp(
+            speedMs * Math.sin(rival.activeRamp.slopeAngle) * rival.activeRamp.boost + 3.4,
+            6.0,
+            21.0
+          );
+          rival.airRollVel = rival.activeRamp.barrelRollDir * 6.3;
+          rival.activeRamp = null;
+        } else {
+          rival.airY = 0;
+          rival.airPitch = THREE.MathUtils.lerp(rival.airPitch, 0, 1 - Math.exp(-10 * dt));
+          rival.airRoll = THREE.MathUtils.lerp(rival.airRoll, 0, 1 - Math.exp(-10 * dt));
+        }
+      } else {
+        rival.verticalVel -= 19.8 * dt;
+        rival.airY += rival.verticalVel * dt;
+        rival.airPitch = THREE.MathUtils.clamp(rival.verticalVel * 0.032, -0.32, 0.45);
+        if (Math.abs(rival.airRollVel) > 0.1) {
+          rival.airRoll += rival.airRollVel * dt;
+          if (rival.airY < 1.4 && rival.verticalVel < 0) {
+            const nearestTurn = Math.round(rival.airRoll / (Math.PI * 2)) * (Math.PI * 2);
+            rival.airRoll = THREE.MathUtils.lerp(rival.airRoll, nearestTurn, 1 - Math.exp(-10 * dt));
+          }
+        }
+        const floorY = gapHere ? -4.0 : rampHit ? rampHit.surfaceY : 0;
+        if (!gapHere && rival.airY <= floorY) {
+          rival.airY = floorY;
+          rival.verticalVel = 0;
+          rival.isAirborne = false;
+          rival.airPitch = 0;
+          rival.airRoll = 0;
+          rival.airRollVel = 0;
+        } else if (gapHere && rival.airY <= -1.8) {
+          rival.trackS = this.track.wrapS(gapHere.endS + 4);
+          rival.airY = 0;
+          rival.verticalVel = 0;
+          rival.isAirborne = false;
+        }
+      }
+
       const yaw = THREE.MathUtils.clamp(-dl * 0.08 + (rival.mistakeTimer > 0 ? 0.14 : 0), -0.25, 0.25);
       const fr = this.track.getWorldTransform(
         rival.trackS,
@@ -380,12 +471,12 @@ export class RaceManager {
         rival.assembly.root.position,
         this._tmpQuat
       );
+      rival.assembly.root.position.addScaledVector(fr.up, rival.airY);
       rival.assembly.root.quaternion.copy(this._tmpQuat);
-      rival.assembly.chassisGroup.rotation.z = THREE.MathUtils.clamp(
-        -fr.curvature * (rival.currentSpeedKmh / 3.6) * 0.08,
-        -0.08,
-        0.08
-      );
+      rival.assembly.chassisGroup.rotation.z =
+        THREE.MathUtils.clamp(-fr.curvature * (rival.currentSpeedKmh / 3.6) * 0.08, -0.08, 0.08) +
+        rival.airRoll;
+      rival.assembly.chassisGroup.rotation.x = rival.airPitch;
 
       const wheelDelta = step / rival.assembly.wheelRadius;
       for (const w of rival.assembly.allWheelSpinMeshes) {
