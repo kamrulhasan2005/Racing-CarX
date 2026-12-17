@@ -1,4 +1,4 @@
 {
-  "version": "2.5.0",
-  "build": "visible-damage-and-flip-recovery"
+  "version": "2.5.1",
+  "build": "instant-pwa-auto-update"
 }

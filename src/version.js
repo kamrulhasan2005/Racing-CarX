@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.5.1';
 
 let reloadGuard = false;
 
@@ -12,12 +12,14 @@ export async function forceRefreshApp() {
     }
     if ('serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map((r) => r.update().catch(() => {})));
+      await Promise.all(regs.map((r) => r.unregister().catch(() => {})));
     }
   } catch {
     // Ignore cleanup failures
   }
-  window.location.reload();
+  const base = window.location.href.split('#')[0].replace(/([?&])_upd=\d+/, '').replace(/[?&]$/, '');
+  const sep = base.includes('?') ? '&' : '?';
+  window.location.replace(`${base}${sep}_upd=${Date.now()}`);
 }
 
 export async function checkRemoteVersion() {

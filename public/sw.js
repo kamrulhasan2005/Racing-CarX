@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v11-damage';
+const CACHE_NAME = 'racing-carx-v12-autoupdate';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
