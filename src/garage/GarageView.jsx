@@ -69,9 +69,12 @@ export function GarageView({
       className="garage-overlay"
       onPointerDown={(e) => {
         if (
-          e.target.closest('button') ||
+          e.target.closest('button, input, select, a, label') ||
           e.target.closest('.garage-carousel') ||
-          e.target.closest('.garage-side-drawer')
+          e.target.closest('.garage-side-drawer') ||
+          e.target.closest('.garage-stats-card') ||
+          e.target.closest('.garage-action-card') ||
+          e.target.closest('.garage-top-bar')
         ) {
           return;
         }

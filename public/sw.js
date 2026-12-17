@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v13-wide6lane';
+const CACHE_NAME = 'racing-carx-v14-mobilefit';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

@@ -22,19 +22,21 @@ body,
 #root {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background-color: var(--bg-dark);
   color: var(--text-primary);
   font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   user-select: none;
   -webkit-user-select: none;
-  touch-action: none;
+  touch-action: manipulation;
 }
 
 .app-shell {
   position: relative;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -49,6 +51,7 @@ body,
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
 }
 
 .gameplay-overlay {
@@ -709,11 +712,17 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 12px;
   z-index: 20;
+  touch-action: pan-y;
 }
 
 .pause-modal {
   width: min(92vw, 390px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 26px 24px;
   background: rgba(15, 23, 42, 0.95);
   border: 1px solid var(--panel-border);
@@ -803,6 +812,10 @@ body,
 /* Game Over Modal */
 .gameover-modal {
   width: min(92vw, 430px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 26px 24px;
   background: rgba(11, 18, 34, 0.96);
   border: 1px solid rgba(239, 68, 68, 0.45);
@@ -1187,7 +1200,10 @@ body,
 .menu-modal {
   width: min(94vw, 460px);
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 24px;
   background: rgba(11, 18, 34, 0.96);
   border: 1px solid var(--panel-border);
@@ -1566,6 +1582,8 @@ body,
   display: flex;
   gap: 10px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
   padding: 6px 2px;
   scrollbar-width: thin;
   cursor: default;
@@ -1685,7 +1703,10 @@ body,
 .garage-side-drawer {
   width: min(100%, 320px);
   max-height: 54vh;
+  max-height: 54dvh;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 14px 16px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
@@ -1899,6 +1920,8 @@ body,
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .env-selector-head {
@@ -1906,6 +1929,7 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .env-kicker {
@@ -1948,15 +1972,17 @@ body,
 
 .env-chips-row {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
+  min-width: 0;
 }
 
 .mode-chips-row {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .env-chip-btn {
+  min-width: 0;
   padding: 7px 4px;
   border-radius: 9px;
   border: 1px solid rgba(148, 163, 184, 0.25);
@@ -1969,6 +1995,9 @@ body,
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  text-align: center;
+  overflow-wrap: break-word;
+  word-break: keep-all;
   transition: transform 0.1s ease, border-color 0.1s ease;
 }
 
@@ -2232,6 +2261,10 @@ body,
 
 .portrait-rotate-card {
   width: min(92vw, 350px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 24px 20px;
   border-radius: 18px;
   background: rgba(15, 23, 42, 0.96);
@@ -2374,28 +2407,184 @@ body.low-gfx .speed-lines-overlay {
 }
 
 @media (max-width: 760px) {
+  .main-menu-overlay {
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    gap: 12px;
+  }
+
+  .menu-top-bar {
+    gap: 10px;
+  }
+
+  .menu-brand-block {
+    width: 100%;
+    padding: 8px 12px;
+    gap: 10px;
+  }
+
+  .menu-game-title {
+    font-size: 1.15rem;
+    letter-spacing: 0.06em;
+  }
+
+  .menu-game-sub {
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+  }
+
+  .menu-player-chips {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .menu-chip {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 0.78rem;
+    gap: 6px;
+  }
+
+  .menu-center-grid {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 0;
+    gap: 12px;
+  }
+
+  .menu-actions-panel,
+  .menu-car-card {
+    width: 100%;
+  }
+
+  .menu-car-card {
+    padding: 14px;
+  }
+
+  .car-card-name {
+    font-size: 1.2rem;
+    margin-bottom: 10px;
+  }
+
+  .menu-play-btn {
+    padding: 13px 14px;
+  }
+
+  .play-btn-row > span:first-child {
+    font-size: 1.05rem;
+    letter-spacing: 0.04em;
+  }
+
+  .play-env-pill {
+    flex-shrink: 0;
+    font-size: 0.68rem;
+  }
+
+  .menu-secondary-grid {
+    gap: 8px;
+  }
+
+  .menu-tile-btn {
+    padding: 10px 6px;
+  }
+
+  .env-chips-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .env-chip-btn {
+    padding: 8px 6px;
+    font-size: 0.7rem;
+  }
+
+  .mode-desc-mini {
+    max-width: 100%;
+    text-align: left;
+  }
+
+  .menu-modal {
+    padding: 18px 14px;
+  }
+
+  /* Mobile Garage fit + touch scrolling */
+  .garage-overlay {
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .garage-top-bar {
+    gap: 8px;
+  }
+
+  .garage-title-wrap {
+    order: 3;
+    width: 100%;
+    text-align: left;
+  }
+
+  .garage-title-wrap h2 {
+    font-size: 1.15rem;
+  }
+
+  .garage-middle-row {
+    gap: 10px;
+  }
+
+  .garage-arrows-center {
+    order: -1;
+    width: 100%;
+    min-width: 0;
+    padding: 18px 0 8px;
+    gap: 12px;
+  }
+
+  .garage-stats-card,
+  .garage-action-card,
+  .garage-side-drawer {
+    width: 100%;
+    max-height: none;
+    padding: 12px;
+  }
+
+  .garage-car-tile {
+    flex: 0 0 148px;
+    padding: 8px 10px;
+  }
+
+  /* Gameplay HUD responsive fit */
   .hud-minimap-box {
-    width: 70px;
-    height: 70px;
+    width: 60px;
+    height: 60px;
   }
 
   .hud-center-speed-card {
-    min-width: 110px;
+    min-width: 104px;
     padding: 4px 10px 6px;
   }
 
   .center-nitro-track {
-    width: 90px;
+    width: 84px;
   }
 
   .hud-dist-panel,
   .hud-score-panel {
-    min-width: 122px;
-    padding: 6px 8px;
+    min-width: 104px;
+    max-width: 145px;
+    padding: 5px 8px;
   }
 
   .speed-big {
-    font-size: 1.45rem;
+    font-size: 1.35rem;
+  }
+
+  .hud-btn {
+    height: 36px;
+    padding: 0 10px;
+    font-size: 0.75rem;
   }
 
   .steer-btn {
@@ -2417,5 +2606,117 @@ body.low-gfx .speed-lines-overlay {
   .nitro-btn {
     width: 56px;
     height: 56px;
+  }
+}
+
+@media (max-width: 560px) {
+  .hud-top-bar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .hud-top-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .hud-top-right {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .hud-top-center {
+    position: static;
+    transform: none;
+    order: 3;
+    width: 100%;
+    margin-top: 2px;
+  }
+
+  .hud-center-speed-card {
+    flex-direction: row;
+    gap: 10px;
+    min-width: 0;
+    padding: 4px 12px;
+  }
+
+  .center-nitro-track {
+    margin-top: 0;
+    width: 72px;
+  }
+
+  .portrait-tip-banner {
+    white-space: normal;
+    max-width: 92vw;
+    text-align: center;
+    font-size: 0.65rem;
+  }
+
+  .menu-four-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .main-menu-overlay {
+    padding: 8px 12px 16px;
+    gap: 10px;
+  }
+
+  .garage-overlay {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 8px 12px 14px;
+  }
+
+  .garage-side-drawer {
+    max-height: none;
+  }
+
+  .gameplay-overlay {
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .hud-minimap-box {
+    width: 56px;
+    height: 56px;
+  }
+
+  .hud-dist-panel,
+  .hud-score-panel {
+    min-width: 108px;
+    padding: 4px 8px;
+  }
+
+  .hud-center-speed-card {
+    min-width: 106px;
+    padding: 3px 10px 5px;
+  }
+
+  .speed-big {
+    font-size: 1.25rem;
+  }
+
+  .steer-btn {
+    width: 52px;
+    height: 52px;
+  }
+
+  .brake-pedal {
+    width: 52px;
+    height: 58px;
+  }
+
+  .gas-pedal {
+    width: 54px;
+    height: 78px;
+  }
+
+  .nitro-btn {
+    width: 52px;
+    height: 52px;
   }
 }
