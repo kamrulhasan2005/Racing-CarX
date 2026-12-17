@@ -400,9 +400,9 @@ export class PlayerCar {
 
     const centrifugalAccel = this.isAirborne
       ? 0
-      : -curvature * speedMs * speedMs * 0.165 + Math.sin(bankAngle) * 7.5;
+      : -curvature * speedMs * speedMs * 0.072 + Math.sin(bankAngle) * 4.5;
 
-    const latFollow = 1 - Math.exp(-(this.isAirborne ? 4.5 : this.oilSlipTimer > 0 ? 3.2 : this.isDrifting ? 6.0 : 10.5) * dt);
+    const latFollow = 1 - Math.exp(-(this.isAirborne ? 4.5 : this.oilSlipTimer > 0 ? 3.2 : this.isDrifting ? 7.5 : 12.5) * dt);
     this.lateralVelocity = THREE.MathUtils.lerp(this.lateralVelocity, targetDriverLat, latFollow);
     this.lateralVelocity += centrifugalAccel * dt;
     this.lateralVelocity = THREE.MathUtils.clamp(this.lateralVelocity, -24, 24);
@@ -451,11 +451,11 @@ export class PlayerCar {
       }
     }
 
-    // Match true 3D forward velocity around curved inner/outer lanes so road speed stays constant!
+    // Match true 3D forward velocity smoothly around curved inner/outer lanes without corner speed warps
     const arcFactor = THREE.MathUtils.clamp(
-      1 / Math.max(0.55, 1 - curvature * this.lateralOffset),
-      0.65,
-      1.45
+      1 / Math.max(0.7, 1 - curvature * this.lateralOffset * 0.75),
+      0.84,
+      1.18
     );
     const forwardStep = speedMs * dt * arcFactor;
     let routeChanged = null;
@@ -523,19 +523,38 @@ export class PlayerCar {
           this.airTime = 0;
         }
       } else if (rampHit) {
-        this.airY = rampHit.surfaceY;
-        this.activeRamp = rampHit.ramp;
-        this.airPitch = rampHit.slopeAngle * 0.85;
-        this.airRoll = rampHit.ramp.barrelRollDir !== 0
-          ? rampHit.u * rampHit.ramp.barrelRollDir * 0.35
-          : 0;
+        const isSideWallStrike =
+          this.activeRamp !== rampHit.ramp &&
+          rampHit.u > 0.24 &&
+          this.airY < rampHit.surfaceY - 0.65;
 
-        if (rampHit.u >= 0.94 && this.speedKmh >= 48) {
-          this.launchFromRamp(rampHit.ramp, speedMs, rawSteer);
-          jumpLaunched = {
-            rampType: rampHit.ramp.type,
-            isBarrelRoll: Math.abs(this.airRollVel) > 1,
-          };
+        if (isSideWallStrike) {
+          // Solid ramp side-wall deflection: push outside ramp edge instead of clipping inside ramp mesh!
+          const sideOut = this.lateralOffset >= rampHit.ramp.latCenter ? 1 : -1;
+          this.lateralOffset = rampHit.ramp.latCenter + sideOut * (rampHit.ramp.halfWidth + 1.05);
+          this.lateralVelocity = sideOut * 5.2;
+          if (this.barrierCooldown <= 0 && this.speedKmh > 55) {
+            this.barrierCooldown = 0.35;
+            this.speedKmh = Math.max(40, this.speedKmh * 0.85);
+            this.damageLevel = Math.min(100, this.damageLevel + 10);
+            this.instabilityTimer = 0.32;
+            hitBarrier = { side: sideOut, severity: 'medium', speedKmh: this.speedKmh };
+          }
+        } else {
+          this.airY = Math.max(this.airY, rampHit.surfaceY + 0.04);
+          this.activeRamp = rampHit.ramp;
+          this.airPitch = rampHit.slopeAngle * 0.85;
+          this.airRoll = rampHit.ramp.barrelRollDir !== 0
+            ? rampHit.u * rampHit.ramp.barrelRollDir * 0.35
+            : 0;
+
+          if (rampHit.u >= 0.94 && this.speedKmh >= 48) {
+            this.launchFromRamp(rampHit.ramp, speedMs, rawSteer);
+            jumpLaunched = {
+              rampType: rampHit.ramp.type,
+              isBarrelRoll: Math.abs(this.airRollVel) > 1,
+            };
+          }
         }
       } else if (this.activeRamp) {
         const ramp = this.activeRamp;

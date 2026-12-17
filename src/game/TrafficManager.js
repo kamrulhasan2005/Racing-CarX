@@ -11,7 +11,7 @@ const VEHICLE_SPECS = {
   police: { width: 1.9, height: 1.48, length: 4.3, minSpeed: 78, maxSpeed: 112 },
 };
 
-const LANE_NORM_OFFSETS = [-0.66, -0.22, 0.22, 0.66];
+const LANE_NORM_OFFSETS = [-0.78, -0.47, -0.16, 0.16, 0.47, 0.78];
 
 /**
  * Pooled 3D AI Traffic Manager driving along curved 3D TrackSystem splines
@@ -209,7 +209,7 @@ export class TrafficManager {
     const spawnS = trackSystem.wrapS(playerS + 145 + Math.random() * 95);
     if (trackSystem.getGapAt(spawnS) || trackSystem.getGapAt(spawnS + 15)) return;
 
-    const candidateLanes = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
+    const candidateLanes = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5);
     let chosenLane = -1;
 
     const bandOccupiedLanes = new Set();
@@ -258,7 +258,7 @@ export class TrafficManager {
     vehicle.mesh.visible = true;
   }
 
-  update(playerS, distanceMeters, dt, trackSystem, { spawnIntervalScale = 1, maxActive = 14 } = {}) {
+  update(playerS, distanceMeters, dt, trackSystem, { spawnIntervalScale = 1, maxActive = 14, rampManager = null } = {}) {
     if (!trackSystem) return;
 
     const difficultyRatio = Math.min(distanceMeters / 5000, 1);
@@ -299,10 +299,35 @@ export class TrafficManager {
         item.trackS = trackSystem.wrapS(gap.endS + 3);
       }
       const fr = trackSystem.sampleAt(item.trackS);
-      const targetLat = LANE_NORM_OFFSETS[item.laneIndex] * Math.max(3.6, fr.halfWidth - 1.35);
-      item.lateralOffset += (targetLat - item.lateralOffset) * (1 - Math.exp(-5 * dt));
+      let targetLat = LANE_NORM_OFFSETS[item.laneIndex] * Math.max(4.8, fr.halfWidth - 1.5);
+      let rampLiftY = 0;
+
+      // Never let traffic drive inside a ramp: dodge clear lane or ride on top of the ramp surface!
+      if (rampManager) {
+        const upcomingRamp = rampManager.getRamps('main').find((r) => {
+          const ds = trackSystem.signedDeltaS(r.sStart - 16, item.trackS, 'main');
+          return ds >= 0 && ds <= r.length + 18 && Math.abs(targetLat - r.latCenter) < r.halfWidth + 1.4;
+        });
+        if (upcomingRamp) {
+          const altSide = targetLat >= upcomingRamp.latCenter ? 1 : -1;
+          targetLat = THREE.MathUtils.clamp(
+            upcomingRamp.latCenter + altSide * (upcomingRamp.halfWidth + 2.2),
+            -(fr.halfWidth - 1.4),
+            fr.halfWidth - 1.4
+          );
+        }
+        const onRamp = rampManager.getRampAt(item.trackS, item.lateralOffset, trackSystem, 'main');
+        if (onRamp) {
+          rampLiftY = onRamp.surfaceY + 0.05;
+        }
+      }
+
+      item.lateralOffset += (targetLat - item.lateralOffset) * (1 - Math.exp(-5.5 * dt));
 
       trackSystem.getWorldTransform(item.trackS, item.lateralOffset, 0, item.mesh.position, this._tmpQuat);
+      if (rampLiftY > 0) {
+        item.mesh.position.addScaledVector(fr.up, rampLiftY);
+      }
       item.mesh.quaternion.copy(this._tmpQuat);
 
       // Recycle if behind camera or far ahead

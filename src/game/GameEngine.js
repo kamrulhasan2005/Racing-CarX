@@ -990,7 +990,7 @@ export class GameEngine {
           difficultyDistance,
           dt,
           this.trackSystem,
-          trafficOpts
+          { ...trafficOpts, rampManager: this.rampManager }
         );
         const activeTraffic = this.trafficManager.getActiveVehicles();
         const activeObstacles = this.obstacleManager.getActiveObstacles();

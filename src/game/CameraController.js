@@ -77,16 +77,17 @@ export class CameraController {
     const rightTarget = frame ? frame.right : new THREE.Vector3(1, 0, 0);
     const upTarget = frame ? frame.up : new THREE.Vector3(0, 1, 0);
 
-    const basisLerp = mode.id === 'hood' ? 1 - Math.exp(-16 * dt) : 1 - Math.exp(-8.5 * dt);
+    const basisLerp = mode.id === 'hood' ? 1 - Math.exp(-22 * dt) : 1 - Math.exp(-15 * dt);
     this.smoothForward.lerp(fwdTarget, basisLerp).normalize();
     this.smoothRight.lerp(rightTarget, basisLerp).normalize();
-    this.smoothUp.lerp(upTarget, basisLerp).normalize();
+    const steadyUp = new THREE.Vector3(0, 1, 0).lerp(upTarget, 0.35).normalize();
+    this.smoothUp.lerp(steadyUp, basisLerp).normalize();
 
     const desiredDistance =
       mode.id === 'hood' ? mode.distance : mode.distance + speedRatio * 1.15 + (isNitroActive ? 0.5 : 0);
     const desiredHeight =
       mode.id === 'hood' ? mode.height : mode.height - speedRatio * 0.25;
-    const steerSideOffset = mode.id === 'hood' ? 0 : this.smoothSteer * 0.55;
+    const steerSideOffset = mode.id === 'hood' ? 0 : this.smoothSteer * 0.25;
 
     this._desiredPos
       .copy(targetPos)
@@ -94,7 +95,7 @@ export class CameraController {
       .addScaledVector(this.smoothUp, desiredHeight)
       .addScaledVector(this.smoothRight, steerSideOffset);
 
-    const posLerp = mode.id === 'hood' ? 1 : 1 - Math.exp(-14 * dt);
+    const posLerp = mode.id === 'hood' ? 1 : 1 - Math.exp(-20 * dt);
     this.currentPos.lerp(this._desiredPos, posLerp);
 
     // Subtle impact shake
@@ -115,12 +116,12 @@ export class CameraController {
       .copy(targetPos)
       .addScaledVector(this.smoothForward, mode.lookAhead)
       .addScaledVector(this.smoothUp, mode.id === 'hood' ? 1.25 : 1.15)
-      .addScaledVector(this.smoothRight, mode.id === 'hood' ? 0 : this.smoothSteer * 0.35);
+      .addScaledVector(this.smoothRight, mode.id === 'hood' ? 0 : this.smoothSteer * 0.18);
 
-    const lookLerp = mode.id === 'hood' ? 1 : 1 - Math.exp(-13 * dt);
+    const lookLerp = mode.id === 'hood' ? 1 : 1 - Math.exp(-18 * dt);
     this.lookTarget.lerp(this._desiredLook, lookLerp);
 
-    this.camera.up.lerp(this.smoothUp, 1 - Math.exp(-8 * dt)).normalize();
+    this.camera.up.lerp(this.smoothUp, 1 - Math.exp(-12 * dt)).normalize();
     this.camera.lookAt(this.lookTarget);
 
     const targetFov = mode.baseFov + speedRatio * this.maxFovBoost + (isNitroActive ? 6 : 0);

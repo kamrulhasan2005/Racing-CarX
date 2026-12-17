@@ -466,18 +466,24 @@ export class RaceManager {
             rival.verticalVel = 1.4;
           }
         } else if (rampHit) {
-          rival.airY = rampHit.surfaceY;
-          rival.activeRamp = rampHit.ramp;
-          rival.airPitch = rampHit.slopeAngle * 0.85;
-          if (rampHit.u >= 0.94 && rival.currentSpeedKmh > 55) {
-            rival.isAirborne = true;
-            rival.verticalVel = THREE.MathUtils.clamp(
-              speedMs * Math.sin(rampHit.slopeAngle) * rampHit.ramp.boost + 3.4,
-              6.0,
-              21.0
-            );
-            rival.airRollVel = rampHit.ramp.barrelRollDir * 6.3;
-            rival.activeRamp = null;
+          if (rival.activeRamp !== rampHit.ramp && rampHit.u > 0.24 && rival.airY < rampHit.surfaceY - 0.65) {
+            const sideOut = rival.lateralOffset >= rampHit.ramp.latCenter ? 1 : -1;
+            rival.lateralOffset = rampHit.ramp.latCenter + sideOut * (rampHit.ramp.halfWidth + 1.05);
+            rival.targetLateral = rival.lateralOffset;
+          } else {
+            rival.airY = Math.max(rival.airY, rampHit.surfaceY + 0.04);
+            rival.activeRamp = rampHit.ramp;
+            rival.airPitch = rampHit.slopeAngle * 0.85;
+            if (rampHit.u >= 0.94 && rival.currentSpeedKmh > 55) {
+              rival.isAirborne = true;
+              rival.verticalVel = THREE.MathUtils.clamp(
+                speedMs * Math.sin(rampHit.slopeAngle) * rampHit.ramp.boost + 3.4,
+                6.0,
+                21.0
+              );
+              rival.airRollVel = rampHit.ramp.barrelRollDir * 6.3;
+              rival.activeRamp = null;
+            }
           }
         } else if (rival.activeRamp) {
           rival.isAirborne = true;

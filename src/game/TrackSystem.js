@@ -282,18 +282,23 @@ const TRACK_BLUEPRINTS = {
 
 export function getTrackBlueprint(environmentId) {
   const raw = TRACK_BLUEPRINTS[environmentId] || TRACK_BLUEPRINTS.coastal;
-  const scalePt = (p) => ({
+  const scalePt = (p, extraHw = 3.0) => ({
     ...p,
     x: Math.round(p.x * WORLD_SCALE),
     z: Math.round(p.z * WORLD_SCALE),
+    hw: Number(((p.hw || 8.5) + extraHw).toFixed(1)),
   });
   return {
     ...raw,
-    points: raw.points.map(scalePt),
+    points: raw.points.map((p) => scalePt(p, 3.0)),
     branch: raw.branch
       ? {
           ...raw.branch,
-          midPoints: raw.branch.midPoints.map(scalePt),
+          midPoints: raw.branch.midPoints.map((p, idx) => ({
+            ...scalePt(p, 2.2),
+            x: Math.round(p.x * WORLD_SCALE) + (idx === 0 ? 0 : idx === 2 ? 48 : 44),
+            z: Math.round(p.z * WORLD_SCALE) + (idx < 2 ? 42 : 0),
+          })),
         }
       : null,
   };
@@ -405,11 +410,11 @@ export class TrackSystem {
       const flatRight = new THREE.Vector3().crossVectors(f.forward, worldUp).normalize();
       const flatUp = new THREE.Vector3().crossVectors(flatRight, f.forward).normalize();
 
-      const bankLimit = f.zone === 'bridge' || f.zone === 'overpass' ? 0.06 : 0.2;
+      const bankLimit = f.zone === 'bridge' || f.zone === 'overpass' ? 0.035 : 0.065;
       const edgeProtect = isLoop
         ? Math.min(1, Math.min(f.s, segLength - f.s) / 90)
         : Math.min(1, Math.min(f.s, segLength - f.s) / 40);
-      const bankAngle = THREE.MathUtils.clamp(curvature * 14 * edgeProtect, -bankLimit, bankLimit);
+      const bankAngle = THREE.MathUtils.clamp(curvature * 7.5 * edgeProtect, -bankLimit, bankLimit);
 
       const cosB = Math.cos(bankAngle);
       const sinB = Math.sin(bankAngle);
@@ -484,11 +489,11 @@ export class TrackSystem {
       const flareInFrame = this.sampleAt(mergeS - 42, null, 'main');
       const endFrame = this.sampleAt(mergeS, null, 'main');
 
-      const seamOffStart = side * Math.max(1.8, startFrame.halfWidth - 6.8);
-      const seamOffEnd = side * Math.max(0.6, endFrame.halfWidth - 7.6);
-      const fullClearStart = side * (flareOutFrame.halfWidth + 14.0);
-      const fullClearClimb = side * (climbFrame.halfWidth + 20.0);
-      const fullClearEnd = side * (flareInFrame.halfWidth + 14.0);
+      const seamOffStart = side * Math.max(2.2, startFrame.halfWidth - 9.2);
+      const seamOffEnd = side * Math.max(1.2, endFrame.halfWidth - 9.8);
+      const fullClearStart = side * (flareOutFrame.halfWidth + 26.0);
+      const fullClearClimb = side * (climbFrame.halfWidth + 34.0);
+      const fullClearEnd = side * (flareInFrame.halfWidth + 26.0);
 
       let innerMids;
       if (fixedMidPoints) {
@@ -496,13 +501,13 @@ export class TrackSystem {
       } else {
         innerMids = midFracs.map((f, idx) => {
           const mf = this.sampleAt(f * this.totalLength, null, 'main');
-          const lat = side * (mf.halfWidth + (midOffsets[idx] ?? 24));
+          const lat = side * (mf.halfWidth + (midOffsets[idx] ?? 28));
           const explicitH = midHeights[idx];
           return {
             x: mf.center.x + mf.right.x * lat,
             y: explicitH !== null && explicitH !== undefined ? Math.max(mf.center.y, explicitH) : mf.center.y + 0.4,
             z: mf.center.z + mf.right.z * lat,
-            hw: 7.6,
+            hw: 9.8,
             zone: midZones[idx] || 'overpass',
           };
         });
@@ -513,21 +518,21 @@ export class TrackSystem {
           x: startFrame.center.x + startFrame.right.x * seamOffStart,
           y: startFrame.center.y,
           z: startFrame.center.z + startFrame.right.z * seamOffStart,
-          hw: 7.6,
+          hw: 9.8,
           zone: startFrame.zone === 'bridge' ? 'bridge' : 'normal',
         },
         {
           x: flareOutFrame.center.x + flareOutFrame.right.x * fullClearStart,
-          y: flareOutFrame.center.y + 0.15,
+          y: flareOutFrame.center.y,
           z: flareOutFrame.center.z + flareOutFrame.right.z * fullClearStart,
-          hw: 7.6,
+          hw: 9.8,
           zone: 'normal',
         },
         {
           x: climbFrame.center.x + climbFrame.right.x * fullClearClimb,
           y: Math.max(climbFrame.center.y + 6.5, 11.5),
           z: climbFrame.center.z + climbFrame.right.z * fullClearClimb,
-          hw: 7.6,
+          hw: 9.8,
           zone: 'overpass',
         },
         ...innerMids,
@@ -535,14 +540,14 @@ export class TrackSystem {
           x: flareInFrame.center.x + flareInFrame.right.x * fullClearEnd,
           y: flareInFrame.center.y + 0.15,
           z: flareInFrame.center.z + flareInFrame.right.z * fullClearEnd,
-          hw: 7.6,
+          hw: 9.8,
           zone: endFrame.center.y > 4 ? 'overpass' : 'normal',
         },
         {
           x: endFrame.center.x + endFrame.right.x * seamOffEnd,
           y: endFrame.center.y,
           z: endFrame.center.z + endFrame.right.z * seamOffEnd,
-          hw: 7.6,
+          hw: 9.8,
           zone: endFrame.center.y > 4 ? 'overpass' : 'normal',
         },
       ];
@@ -569,9 +574,9 @@ export class TrackSystem {
       side: -1,
       splitFrac: 0.11,
       mergeFrac: 0.28,
-      midFracs: [0.15, 0.20, 0.24],
-      midOffsets: [28, 34, 26],
-      midHeights: [15.5, 17.5, 16.5],
+      midFracs: [0.16, 0.205, 0.245],
+      midOffsets: [44, 50, 42],
+      midHeights: [14.0, 16.5, 15.5],
       midZones: ['overpass', 'bridge', 'overpass'],
     });
 
@@ -596,7 +601,7 @@ export class TrackSystem {
       splitFrac: 0.77,
       mergeFrac: 0.91,
       midFracs: [0.81, 0.85, 0.885],
-      midOffsets: [24, 28, 22],
+      midOffsets: [40, 44, 36],
       midHeights: [16.5, 13.5, null],
       midZones: ['bridge', 'overpass', 'normal'],
     });

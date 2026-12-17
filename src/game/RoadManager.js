@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { TrackSystem, TUNNEL_ROOF_Y } from './TrackSystem';
 
 export const ROAD_CONFIG = {
-  laneCount: 4,
-  laneWidth: 3.6,
+  laneCount: 6,
+  laneWidth: 3.8,
   get roadWidth() {
     return this.laneCount * this.laneWidth;
   },
@@ -645,7 +645,7 @@ export class RoadManager {
     const poleGeo = this.trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 6.0, 6));
     const lampGeo = this.trackGeo(new THREE.BoxGeometry(0.55, 0.12, 0.25));
     const tunnelStripGeo = this.trackGeo(new THREE.BoxGeometry(3.4, 0.15, 3.0));
-    const beamGeo = this.trackGeo(new THREE.BoxGeometry(16, 0.85, 2.2));
+    const beamGeo = this.trackGeo(new THREE.BoxGeometry(26, 0.95, 2.4));
 
     for (const seg of Object.values(this.track.segments)) {
       const totalSteps = Math.floor(seg.totalLength / stepM);
