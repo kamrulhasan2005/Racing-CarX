@@ -94,7 +94,7 @@ export class GameEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.12;
 
     this.container.appendChild(this.renderer.domElement);
 
@@ -156,14 +156,14 @@ export class GameEngine {
     this.hemiLight = new THREE.HemisphereLight('#bae6fd', '#334155', 0.8);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight('#fff7ed', 2.4);
+    this.sunLight = new THREE.DirectionalLight('#fff7ed', 2.45);
     this.sunLight.position.set(16, 28, 12);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 1024;
-    this.sunLight.shadow.mapSize.height = 1024;
+    this.sunLight.shadow.mapSize.width = 2048;
+    this.sunLight.shadow.mapSize.height = 2048;
     this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 90;
-    const shadowBound = 24;
+    this.sunLight.shadow.camera.far = 96;
+    const shadowBound = 28;
     this.sunLight.shadow.camera.left = -shadowBound;
     this.sunLight.shadow.camera.right = shadowBound;
     this.sunLight.shadow.camera.top = shadowBound;

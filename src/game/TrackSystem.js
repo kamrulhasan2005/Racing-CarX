@@ -282,22 +282,22 @@ const TRACK_BLUEPRINTS = {
 
 export function getTrackBlueprint(environmentId) {
   const raw = TRACK_BLUEPRINTS[environmentId] || TRACK_BLUEPRINTS.coastal;
-  const scalePt = (p, extraHw = 3.0) => ({
+  const scalePt = (p, extraHw = 0) => ({
     ...p,
     x: Math.round(p.x * WORLD_SCALE),
     z: Math.round(p.z * WORLD_SCALE),
-    hw: Number(((p.hw || 8.5) + extraHw).toFixed(1)),
+    hw: Number(((p.hw || 8.2) + extraHw).toFixed(1)),
   });
   return {
     ...raw,
-    points: raw.points.map((p) => scalePt(p, 3.0)),
+    points: raw.points.map((p) => scalePt(p, 0)),
     branch: raw.branch
       ? {
           ...raw.branch,
           midPoints: raw.branch.midPoints.map((p, idx) => ({
-            ...scalePt(p, 2.2),
-            x: Math.round(p.x * WORLD_SCALE) + (idx === 0 ? 0 : idx === 2 ? 48 : 44),
-            z: Math.round(p.z * WORLD_SCALE) + (idx < 2 ? 42 : 0),
+            ...scalePt(p, 0),
+            x: Math.round(p.x * WORLD_SCALE) + (idx === 0 ? 0 : idx === 2 ? 42 : 38),
+            z: Math.round(p.z * WORLD_SCALE) + (idx < 2 ? 36 : 0),
           })),
         }
       : null,
@@ -489,11 +489,11 @@ export class TrackSystem {
       const flareInFrame = this.sampleAt(mergeS - 42, null, 'main');
       const endFrame = this.sampleAt(mergeS, null, 'main');
 
-      const seamOffStart = side * Math.max(2.2, startFrame.halfWidth - 9.2);
-      const seamOffEnd = side * Math.max(1.2, endFrame.halfWidth - 9.8);
-      const fullClearStart = side * (flareOutFrame.halfWidth + 26.0);
-      const fullClearClimb = side * (climbFrame.halfWidth + 34.0);
-      const fullClearEnd = side * (flareInFrame.halfWidth + 26.0);
+      const seamOffStart = side * Math.max(1.2, startFrame.halfWidth - 6.8);
+      const seamOffEnd = side * Math.max(1.0, endFrame.halfWidth - 7.0);
+      const fullClearStart = side * (flareOutFrame.halfWidth + 20.0);
+      const fullClearClimb = side * (climbFrame.halfWidth + 26.0);
+      const fullClearEnd = side * (flareInFrame.halfWidth + 20.0);
 
       let innerMids;
       if (fixedMidPoints) {
@@ -501,13 +501,13 @@ export class TrackSystem {
       } else {
         innerMids = midFracs.map((f, idx) => {
           const mf = this.sampleAt(f * this.totalLength, null, 'main');
-          const lat = side * (mf.halfWidth + (midOffsets[idx] ?? 28));
+          const lat = side * (mf.halfWidth + (midOffsets[idx] ?? 24));
           const explicitH = midHeights[idx];
           return {
             x: mf.center.x + mf.right.x * lat,
             y: explicitH !== null && explicitH !== undefined ? Math.max(mf.center.y, explicitH) : mf.center.y + 0.4,
             z: mf.center.z + mf.right.z * lat,
-            hw: 9.8,
+            hw: 7.4,
             zone: midZones[idx] || 'overpass',
           };
         });
@@ -518,21 +518,21 @@ export class TrackSystem {
           x: startFrame.center.x + startFrame.right.x * seamOffStart,
           y: startFrame.center.y,
           z: startFrame.center.z + startFrame.right.z * seamOffStart,
-          hw: 9.8,
+          hw: 7.4,
           zone: startFrame.zone === 'bridge' ? 'bridge' : 'normal',
         },
         {
           x: flareOutFrame.center.x + flareOutFrame.right.x * fullClearStart,
           y: flareOutFrame.center.y,
           z: flareOutFrame.center.z + flareOutFrame.right.z * fullClearStart,
-          hw: 9.8,
+          hw: 7.4,
           zone: 'normal',
         },
         {
           x: climbFrame.center.x + climbFrame.right.x * fullClearClimb,
-          y: Math.max(climbFrame.center.y + 6.5, 11.5),
+          y: Math.max(climbFrame.center.y + 4.8, 9.5),
           z: climbFrame.center.z + climbFrame.right.z * fullClearClimb,
-          hw: 9.8,
+          hw: 7.4,
           zone: 'overpass',
         },
         ...innerMids,
@@ -540,14 +540,14 @@ export class TrackSystem {
           x: flareInFrame.center.x + flareInFrame.right.x * fullClearEnd,
           y: flareInFrame.center.y + 0.15,
           z: flareInFrame.center.z + flareInFrame.right.z * fullClearEnd,
-          hw: 9.8,
+          hw: 7.4,
           zone: endFrame.center.y > 4 ? 'overpass' : 'normal',
         },
         {
           x: endFrame.center.x + endFrame.right.x * seamOffEnd,
           y: endFrame.center.y,
           z: endFrame.center.z + endFrame.right.z * seamOffEnd,
-          hw: 9.8,
+          hw: 7.4,
           zone: endFrame.center.y > 4 ? 'overpass' : 'normal',
         },
       ];
@@ -567,20 +567,33 @@ export class TrackSystem {
       this.branches.push(branchSeg);
     };
 
-    // Overbridge #1 (North-West Skyway Express — LEFT fork side = -1, well past straight start!)
+    // Overbridge #1 (North-West Skyway Express — LEFT fork side = -1)
     addDynamicSideBranch({
       id: 'upper_north',
       label: 'North Sky-Viaduct Overbridge',
       side: -1,
-      splitFrac: 0.11,
-      mergeFrac: 0.28,
-      midFracs: [0.16, 0.205, 0.245],
-      midOffsets: [44, 50, 42],
-      midHeights: [14.0, 16.5, 15.5],
+      splitFrac: 0.09,
+      mergeFrac: 0.23,
+      midFracs: [0.135, 0.165, 0.195],
+      midOffsets: [34, 40, 34],
+      midHeights: [15.5, 18.0, 16.5],
       midZones: ['overpass', 'bridge', 'overpass'],
     });
 
-    // Overbridge #2 (South Harbor/Midtown Double-Deck — RIGHT fork side = +1)
+    // Overbridge #2 (East Grand Sky-Bridge — RIGHT fork side = +1, soaring over East curves!)
+    addDynamicSideBranch({
+      id: 'upper_east',
+      label: 'East Summit Overbridge',
+      side: 1,
+      splitFrac: 0.26,
+      mergeFrac: 0.40,
+      midFracs: [0.305, 0.335, 0.365],
+      midOffsets: [34, 40, 34],
+      midHeights: [16.5, 19.0, 16.0],
+      midZones: ['overpass', 'bridge', 'overpass'],
+    });
+
+    // Overbridge #3 (South Harbor/Midtown Double-Deck — RIGHT fork side = +1)
     if (blueprint.branch) {
       const b = blueprint.branch;
       addDynamicSideBranch({
@@ -593,16 +606,29 @@ export class TrackSystem {
       });
     }
 
-    // Overbridge #3 (West High-Tier Express Flyover — LEFT/OUTER perimeter side = -1, merges before final straight!)
+    // Overbridge #4 (Triple-Deck High Skyway Flyover — LEFT fork side = -1, above main overpass!)
+    addDynamicSideBranch({
+      id: 'upper_cross',
+      label: 'Skyline High-Deck Overbridge',
+      side: -1,
+      splitFrac: 0.74,
+      mergeFrac: 0.84,
+      midFracs: [0.77, 0.79, 0.815],
+      midOffsets: [34, 38, 32],
+      midHeights: [18.5, 21.5, 17.5],
+      midZones: ['bridge', 'overpass', 'bridge'],
+    });
+
+    // Overbridge #5 (West Approach Express Flyover — RIGHT side = +1, sweeping into home straight!)
     addDynamicSideBranch({
       id: 'upper_west',
       label: 'West Apex Overbridge',
-      side: -1,
-      splitFrac: 0.77,
-      mergeFrac: 0.91,
-      midFracs: [0.81, 0.85, 0.885],
-      midOffsets: [40, 44, 36],
-      midHeights: [16.5, 13.5, null],
+      side: 1,
+      splitFrac: 0.855,
+      mergeFrac: 0.96,
+      midFracs: [0.89, 0.915, 0.938],
+      midOffsets: [30, 34, 24],
+      midHeights: [13.5, 11.5, null],
       midZones: ['bridge', 'overpass', 'normal'],
     });
 

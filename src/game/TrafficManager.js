@@ -11,7 +11,7 @@ const VEHICLE_SPECS = {
   police: { width: 1.9, height: 1.48, length: 4.3, minSpeed: 78, maxSpeed: 112 },
 };
 
-const LANE_NORM_OFFSETS = [-0.78, -0.47, -0.16, 0.16, 0.47, 0.78];
+const LANE_NORM_OFFSETS = [-0.70, -0.24, 0.24, 0.70];
 
 /**
  * Pooled 3D AI Traffic Manager driving along curved 3D TrackSystem splines
@@ -31,13 +31,15 @@ export class TrafficManager {
   }
 
   initSharedMaterials() {
-    this.tireMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.8 });
+    this.tireMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.85 });
+    this.rimMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.88, roughness: 0.2 });
     this.glassMat = new THREE.MeshStandardMaterial({
       color: '#0f172a',
       metalness: 0.85,
       roughness: 0.15,
     });
     this.tailLightMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
+    this.headLightMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
     this.trimMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 });
     this.taxiSignMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
     this.policeRedMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
@@ -132,15 +134,22 @@ export class TrafficManager {
     }
 
     const rearZ = spec.length * 0.49;
+    const frontZ = -spec.length * 0.49;
     const halfW = spec.width * 0.34;
     for (const side of [-1, 1]) {
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.08), this.tailLightMat);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), this.tailLightMat);
       tail.position.set(side * halfW, 0.62, rearZ);
       group.add(tail);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.08), this.headLightMat);
+      head.position.set(side * halfW, 0.56, frontZ);
+      group.add(head);
     }
 
-    const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12);
+    const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14);
     wheelGeo.rotateZ(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.255, 10);
+    rimGeo.rotateZ(Math.PI / 2);
     const wheelZ = spec.length * 0.31;
     const wheelX = spec.width * 0.48;
     for (const [wx, wz] of [
@@ -152,6 +161,10 @@ export class TrafficManager {
       const wheel = new THREE.Mesh(wheelGeo, this.tireMat);
       wheel.position.set(wx, 0.34, wz);
       group.add(wheel);
+
+      const rim = new THREE.Mesh(rimGeo, this.rimMat);
+      rim.position.set(wx, 0.34, wz);
+      group.add(rim);
     }
 
     return group;
@@ -209,7 +222,7 @@ export class TrafficManager {
     const spawnS = trackSystem.wrapS(playerS + 145 + Math.random() * 95);
     if (trackSystem.getGapAt(spawnS) || trackSystem.getGapAt(spawnS + 15)) return;
 
-    const candidateLanes = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5);
+    const candidateLanes = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
     let chosenLane = -1;
 
     const bandOccupiedLanes = new Set();
@@ -219,7 +232,7 @@ export class TrafficManager {
         bandOccupiedLanes.add(other.laneIndex);
       }
     }
-    if (bandOccupiedLanes.size >= 3) return;
+    if (bandOccupiedLanes.size >= 2) return;
 
     for (const laneIdx of candidateLanes) {
       const hasOverlap = this.pool.some(
