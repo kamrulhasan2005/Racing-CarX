@@ -99,6 +99,8 @@ export class GameEngine {
     this.container.appendChild(this.renderer.domElement);
 
     const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    this.pmremEnvRT = null;
     this.trackSystem = new TrackSystem(this.environmentId);
     this.roadManager = new RoadManager(
       this.scene,
@@ -213,6 +215,8 @@ export class GameEngine {
   rebuildRoad() {
     this.roadManager.dispose();
     const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    this.pmremEnvRT = null;
     this.trackSystem = new TrackSystem(this.environmentId);
     this.roadManager = new RoadManager(
       this.scene,
@@ -276,6 +280,12 @@ export class GameEngine {
       this.ambientLight.intensity = 0.7;
       this.sunLight.color.set('#ffffff');
       this.sunLight.intensity = 1.1;
+      this.updateEnvironmentReflection({
+        sky: '#38bdf8',
+        hemiSky: '#cbd5e1',
+        sunColor: '#ffffff',
+        hemiGround: '#0f172a',
+      });
       return;
     }
 
@@ -299,6 +309,32 @@ export class GameEngine {
       this.scene.fog.near = 90;
       this.scene.fog.far = 460;
     }
+
+    this.updateEnvironmentReflection(atmo);
+  }
+
+  updateEnvironmentReflection(atmo) {
+    if (!this.pmremGenerator) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 64);
+    grad.addColorStop(0, atmo.sky || '#38bdf8');
+    grad.addColorStop(0.48, atmo.hemiSky || '#bae6fd');
+    grad.addColorStop(0.54, atmo.sunColor || '#fff7ed');
+    grad.addColorStop(1, atmo.hemiGround || '#1e293b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 64);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const nextRT = this.pmremGenerator.fromEquirectangular(tex);
+    tex.dispose();
+    if (this.pmremEnvRT) this.pmremEnvRT.dispose();
+    this.pmremEnvRT = nextRT;
+    this.scene.environment = nextRT.texture;
   }
 
   setPlayerCarConfig(carSpec, customization = {}, upgrades = {}) {
@@ -1139,6 +1175,7 @@ export class GameEngine {
         }
 
         this.particleFX.update(this.playerCar, carState, dt);
+        this.roadManager.update(dt);
         this.audioManager.updateDrivingAudio({
           active: !this.isGameOver,
           speedKmh: carState.speedKmh,
@@ -1216,6 +1253,8 @@ export class GameEngine {
     this.raceManager.dispose();
     this.garageStage.dispose();
     this.roadManager.dispose();
+    if (this.pmremEnvRT) this.pmremEnvRT.dispose();
+    if (this.pmremGenerator) this.pmremGenerator.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

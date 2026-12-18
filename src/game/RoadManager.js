@@ -560,7 +560,8 @@ export class RoadManager {
     skyDome.position.set(250, 0, -90);
     this.rootGroup.add(skyDome);
 
-    // Sun / Sunset disc + atmospheric corona
+    // Sun / Sunset disc + atmospheric corona glow
+    const sunPos = new THREE.Vector3(950, isEvening ? 190 : 520, -980);
     const sunDisc = new THREE.Mesh(
       this.trackGeo(new THREE.CircleGeometry(68, 24)),
       this.trackMat(
@@ -570,11 +571,28 @@ export class RoadManager {
         })
       )
     );
-    sunDisc.position.set(950, isEvening ? 190 : 520, -980);
+    sunDisc.position.copy(sunPos);
     sunDisc.lookAt(250, 0, -90);
     this.rootGroup.add(sunDisc);
 
+    const sunHalo = new THREE.Mesh(
+      this.trackGeo(new THREE.CircleGeometry(155, 24)),
+      this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: isEvening ? '#f43f5e' : '#bae6fd',
+          transparent: true,
+          opacity: isEvening ? 0.24 : 0.18,
+          fog: false,
+        })
+      )
+    );
+    sunHalo.position.copy(sunPos).add(new THREE.Vector3(-4, 0, 4));
+    sunHalo.lookAt(250, 0, -90);
+    this.rootGroup.add(sunHalo);
+
     const terrainTex = this.trackTex(createTerrainTexture(this.environmentId, isEvening));
+    this.waterTexture = (this.environmentId === 'bridge' || this.environmentId === 'coastal') ? terrainTex : null;
+    this.beaconPulseTime = 0;
     const groundGeo = this.trackGeo(new THREE.PlaneGeometry(4600, 4600));
     groundGeo.rotateX(-Math.PI / 2);
     const groundMat = this.trackMat(
@@ -617,6 +635,8 @@ export class RoadManager {
       }
     }
 
+    this.cloudGroup = new THREE.Group();
+    this.cloudGroup.position.set(250, 0, -90);
     const cloudMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: isEvening ? '#fda4af' : '#f8fafc',
@@ -635,9 +655,10 @@ export class RoadManager {
         puff.scale.set(1.6, 0.52, 0.95);
         cloud.add(puff);
       }
-      cloud.position.set(250 + Math.cos(angle) * dist, 130 + (i % 4) * 18, -90 + Math.sin(angle) * dist);
-      this.rootGroup.add(cloud);
+      cloud.position.set(Math.cos(angle) * dist, 130 + (i % 4) * 18, Math.sin(angle) * dist);
+      this.cloudGroup.add(cloud);
     }
+    this.rootGroup.add(this.cloudGroup);
   }
 
   buildAllSegmentMeshes() {
@@ -889,8 +910,10 @@ export class RoadManager {
     const stepM = 28;
     const poleGeo = this.trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 6.0, 6));
     const lampGeo = this.trackGeo(new THREE.BoxGeometry(0.55, 0.12, 0.25));
+    const guideMarkerGeo = this.trackGeo(new THREE.BoxGeometry(0.18, 0.12, 1.4));
+    const cyanGuideMat = this.trackMat(new THREE.MeshBasicMaterial({ color: '#38bdf8' }));
+    const amberGuideMat = this.trackMat(new THREE.MeshBasicMaterial({ color: '#facc15' }));
     const tunnelStripGeo = this.trackGeo(new THREE.BoxGeometry(3.4, 0.15, 3.0));
-    const beamGeo = this.trackGeo(new THREE.BoxGeometry(26, 0.95, 2.4));
 
     for (const seg of Object.values(this.track.segments)) {
       const totalSteps = Math.floor(seg.totalLength / stepM);
@@ -898,13 +921,14 @@ export class RoadManager {
         const s = i * stepM;
         if (seg.id === 'main' && this.track.getGapAt(s, 'main')) continue;
 
+        const inForkMouth = !seg.isLoop && (s < 38 || s > seg.totalLength - 38);
         const frame = this.track.getWorldTransform(s, 0, 0, tmpPos, tmpQuat, seg.id);
         const propGroup = new THREE.Group();
         propGroup.position.copy(frame.center);
         propGroup.quaternion.copy(tmpQuat);
 
         // Concrete Hammerhead T-Piers whenever elevated overbridge/deck is > 3.2m above terrain!
-        if (frame.center.y > 3.2 && frame.zone !== 'tunnel') {
+        if (!inForkMouth && frame.center.y > 3.2 && frame.zone !== 'tunnel') {
           const pillarH = frame.center.y + 6.5;
           const pillarGeo = this.trackGeo(new THREE.CylinderGeometry(0.75, 0.92, pillarH, 8));
           const capGeo = this.trackGeo(new THREE.BoxGeometry(3.1, 1.15, 2.2));
@@ -966,7 +990,12 @@ export class RoadManager {
           const strip = new THREE.Mesh(tunnelStripGeo, this.lampMat);
           strip.position.set(0, wallH - 0.45, 0);
           propGroup.add(strip);
-        } else if (frame.zone === 'bridge') {
+        } else if (!inForkMouth && frame.zone === 'bridge') {
+          for (const side of [-1, 1]) {
+            const guide = new THREE.Mesh(guideMarkerGeo, amberGuideMat);
+            guide.position.set(side * (frame.halfWidth + 0.35), 0.72, 0);
+            propGroup.add(guide);
+          }
           if (i % 3 === 0) {
             const pL = frame.center.clone().addScaledVector(frame.right, -(frame.halfWidth + 1.35));
             const pR = frame.center.clone().addScaledVector(frame.right, frame.halfWidth + 1.35);
@@ -1026,6 +1055,12 @@ export class RoadManager {
             const lamp = new THREE.Mesh(lampGeo, this.lampMat);
             lamp.position.set(side * (frame.halfWidth + 1.1), 5.95, 0);
             propGroup.add(lamp);
+
+            if (frame.zone === 'overpass') {
+              const guide = new THREE.Mesh(guideMarkerGeo, cyanGuideMat);
+              guide.position.set(side * (frame.halfWidth + 0.35), 0.72, 0);
+              propGroup.add(guide);
+            }
           }
         }
 
@@ -1038,7 +1073,7 @@ export class RoadManager {
       }
     }
 
-    if (this.environmentId === 'coastal') {
+    if (this.environmentId === 'coastal' || this.environmentId === 'bridge') {
       const lh = new THREE.Group();
       const base = new THREE.Mesh(
         this.trackGeo(new THREE.CylinderGeometry(2.2, 3.2, 18, 10)),
@@ -1060,6 +1095,26 @@ export class RoadManager {
       lh.add(lantern);
       lh.position.set(700, 2, -210);
       this.rootGroup.add(lh);
+
+      // Harbor Yachts / Sailboats resting on the bay
+      const hullGeo = this.trackGeo(new THREE.BoxGeometry(5.5, 2.0, 15));
+      const sailGeo = this.trackGeo(new THREE.ConeGeometry(4.2, 12, 3));
+      for (const [bx, bz, rot] of [
+        [-290, -320, 0.4],
+        [440, 440, -0.6],
+        [820, 90, 1.1],
+      ]) {
+        const boat = new THREE.Group();
+        const hull = new THREE.Mesh(hullGeo, this.snowMat);
+        hull.position.y = -4.6;
+        boat.add(hull);
+        const sail = new THREE.Mesh(sailGeo, this.windowGlowMat);
+        sail.position.y = 2.6;
+        boat.add(sail);
+        boat.position.set(bx, 0, bz);
+        boat.rotation.y = rot;
+        this.rootGroup.add(boat);
+      }
     }
   }
 
@@ -1136,31 +1191,47 @@ export class RoadManager {
       snowCap.position.set(side * distOut, h * 0.72 - 6.0 - frame.center.y, 0);
       group.add(snowCap);
     } else if (env === 'countryside') {
-      const trunk = new THREE.Mesh(
-        this.trackGeo(new THREE.CylinderGeometry(0.22, 0.32, 2.6, 6)),
-        this.treeTrunkMat
-      );
-      trunk.position.set(side * distOut, 1.1 - frame.center.y, 0);
-      group.add(trunk);
-      const lowerCrown = new THREE.Mesh(
-        this.trackGeo(new THREE.ConeGeometry(2.5, 4.2, 7)),
-        this.treeCrownDarkMat
-      );
-      lowerCrown.position.set(side * distOut, 3.6 - frame.center.y, 0);
-      group.add(lowerCrown);
-      const upperCrown = new THREE.Mesh(
-        this.trackGeo(new THREE.ConeGeometry(1.75, 3.6, 7)),
-        this.treeCrownMat
-      );
-      upperCrown.position.set(side * distOut, 5.7 - frame.center.y, 0);
-      group.add(upperCrown);
+      if (idx % 7 === 0) {
+        const barn = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(9.5, 6.2, 13)), this.barnMat);
+        barn.position.set(side * distOut, 2.9 - frame.center.y, 0);
+        group.add(barn);
+        const roof = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(7.8, 3.6, 4)), this.rockMat);
+        roof.rotation.y = Math.PI / 4;
+        roof.position.set(side * distOut, 7.6 - frame.center.y, 0);
+        group.add(roof);
+      } else {
+        const trunk = new THREE.Mesh(
+          this.trackGeo(new THREE.CylinderGeometry(0.22, 0.32, 2.6, 6)),
+          this.treeTrunkMat
+        );
+        trunk.position.set(side * distOut, 1.1 - frame.center.y, 0);
+        group.add(trunk);
+        const lowerCrown = new THREE.Mesh(
+          this.trackGeo(new THREE.ConeGeometry(2.5, 4.2, 7)),
+          this.treeCrownDarkMat
+        );
+        lowerCrown.position.set(side * distOut, 3.6 - frame.center.y, 0);
+        group.add(lowerCrown);
+        const upperCrown = new THREE.Mesh(
+          this.trackGeo(new THREE.ConeGeometry(1.75, 3.6, 7)),
+          this.treeCrownMat
+        );
+        upperCrown.position.set(side * distOut, 5.7 - frame.center.y, 0);
+        group.add(upperCrown);
+      }
     } else if (env === 'circuit' && idx % 3 === 1) {
       const stand = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(8.2, 7.2, 20)),
+        this.trackGeo(new THREE.BoxGeometry(8.5, 7.4, 21)),
         this.buildingMatA
       );
       stand.position.set(side * distOut, 3.4 - frame.center.y, 0);
       group.add(stand);
+      const canopy = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(10.5, 0.6, 22)),
+        idx % 2 === 0 ? this.barnMat : this.steelMat
+      );
+      canopy.position.set(side * distOut, 7.4 - frame.center.y, 0);
+      group.add(canopy);
     }
   }
 
@@ -1243,7 +1314,20 @@ export class RoadManager {
     this.rootGroup.add(arch);
   }
 
-  update() {}
+  update(dt = 0.016) {
+    if (this.cloudGroup) {
+      this.cloudGroup.rotation.y += dt * 0.008;
+    }
+    if (this.waterTexture) {
+      this.waterTexture.offset.y = (this.waterTexture.offset.y + dt * 0.055) % 1;
+      this.waterTexture.offset.x = (this.waterTexture.offset.x + dt * 0.015) % 1;
+    }
+    if (this.beaconMat) {
+      this.beaconPulseTime += dt;
+      const on = Math.floor(this.beaconPulseTime * 2.2) % 2 === 0;
+      this.beaconMat.color.setHex(on ? 0xff2a2a : 0x7f1d1d);
+    }
+  }
 
   dispose() {
     this.scene.remove(this.rootGroup);

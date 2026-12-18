@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v15-realistic4lane';
+const CACHE_NAME = 'racing-carx-v16-iblpolish';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

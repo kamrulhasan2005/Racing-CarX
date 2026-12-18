@@ -484,16 +484,16 @@ export class TrackSystem {
       const splitS = splitFrac * this.totalLength;
       const mergeS = mergeFrac * this.totalLength;
       const startFrame = this.sampleAt(splitS, null, 'main');
-      const flareOutFrame = this.sampleAt(splitS + 42, null, 'main');
-      const climbFrame = this.sampleAt(splitS + 115, null, 'main');
-      const flareInFrame = this.sampleAt(mergeS - 42, null, 'main');
+      const flareOutFrame = this.sampleAt(splitS + 44, null, 'main');
+      const climbFrame = this.sampleAt(splitS + 120, null, 'main');
+      const flareInFrame = this.sampleAt(mergeS - 54, null, 'main');
       const endFrame = this.sampleAt(mergeS, null, 'main');
 
       const seamOffStart = side * Math.max(1.2, startFrame.halfWidth - 6.8);
       const seamOffEnd = side * Math.max(1.0, endFrame.halfWidth - 7.0);
-      const fullClearStart = side * (flareOutFrame.halfWidth + 20.0);
-      const fullClearClimb = side * (climbFrame.halfWidth + 26.0);
-      const fullClearEnd = side * (flareInFrame.halfWidth + 20.0);
+      const fullClearStart = side * (flareOutFrame.halfWidth + 22.0);
+      const fullClearClimb = side * (climbFrame.halfWidth + 28.0);
+      const fullClearEnd = side * (flareInFrame.halfWidth + 24.0);
 
       let innerMids;
       if (fixedMidPoints) {
@@ -602,7 +602,14 @@ export class TrackSystem {
         side: 1,
         splitFrac: b.splitFrac,
         mergeFrac: b.mergeFrac,
-        fixedMidPoints: b.midPoints,
+        midFracs: [
+          b.splitFrac + (b.mergeFrac - b.splitFrac) * 0.28,
+          b.splitFrac + (b.mergeFrac - b.splitFrac) * 0.52,
+          b.splitFrac + (b.mergeFrac - b.splitFrac) * 0.74,
+        ],
+        midOffsets: [34, 42, 34],
+        midHeights: [15.5, 18.0, 15.0],
+        midZones: ['overpass', 'bridge', 'overpass'],
       });
     }
 
@@ -627,7 +634,7 @@ export class TrackSystem {
       splitFrac: 0.855,
       mergeFrac: 0.96,
       midFracs: [0.89, 0.915, 0.938],
-      midOffsets: [30, 34, 24],
+      midOffsets: [32, 36, 32],
       midHeights: [13.5, 11.5, null],
       midZones: ['bridge', 'overpass', 'normal'],
     });

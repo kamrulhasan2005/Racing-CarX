@@ -80,7 +80,7 @@ export class CameraController {
     const basisLerp = mode.id === 'hood' ? 1 - Math.exp(-22 * dt) : 1 - Math.exp(-15 * dt);
     this.smoothForward.lerp(fwdTarget, basisLerp).normalize();
     this.smoothRight.lerp(rightTarget, basisLerp).normalize();
-    const steadyUp = new THREE.Vector3(0, 1, 0).lerp(upTarget, 0.35).normalize();
+    const steadyUp = new THREE.Vector3(0, 1, 0).lerp(upTarget, 0.42).normalize();
     this.smoothUp.lerp(steadyUp, basisLerp).normalize();
 
     const desiredDistance =
@@ -124,7 +124,7 @@ export class CameraController {
     this.camera.up.lerp(this.smoothUp, 1 - Math.exp(-12 * dt)).normalize();
     this.camera.lookAt(this.lookTarget);
 
-    const targetFov = mode.baseFov + speedRatio * this.maxFovBoost + (isNitroActive ? 6 : 0);
+    const targetFov = mode.baseFov + speedRatio * this.maxFovBoost + (isNitroActive ? 7.5 : 0);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-5.5 * dt));
       this.camera.updateProjectionMatrix();
