@@ -7,18 +7,21 @@ import { formatRaceTime } from './GameplayHUD';
 export function GameOverModal({
   stats,
   lastXpEarned,
+  isOnlineHost = false,
   onRetry,
   onNextRace,
+  onBackToOnlineLobby,
   onOpenGarage,
   onMainMenu,
 }) {
   const isVictory = stats.runResultType === 'victory';
   const isTimeUp = stats.runResultType === 'timeup';
   const isRaceVictory = stats.gameMode === 'race' && isVictory;
+  const totalRacers = stats.raceTotalRacers || 6;
 
   const posLabels = { 1: '1ST PLACE', 2: '2ND PLACE', 3: '3RD PLACE' };
   const badgeText = isRaceVictory
-    ? posLabels[stats.racePos] || `FINISHED ${stats.racePos}/6`
+    ? posLabels[stats.racePos] || `FINISHED ${stats.racePos}/${totalRacers}`
     : isVictory
     ? 'OBJECTIVE COMPLETE'
     : isTimeUp
@@ -27,7 +30,7 @@ export function GameOverModal({
   const titleText = isRaceVictory
     ? stats.racePos === 1
       ? 'Champion!'
-      : `Finished #${stats.racePos} / 6`
+      : `Finished #${stats.racePos} / ${totalRacers}`
     : isVictory
     ? 'Victory!'
     : isTimeUp
@@ -55,7 +58,7 @@ export function GameOverModal({
             <>
               <div className="gameover-stat">
                 <span className="go-label">FINAL POSITION</span>
-                <span className="go-value cyan">#{stats.racePos || 6} / 6</span>
+                <span className="go-value cyan">#{stats.racePos || 6} / {totalRacers}</span>
               </div>
               <div className="gameover-stat">
                 <span className="go-label">TOTAL RACE TIME</span>
@@ -106,19 +109,47 @@ export function GameOverModal({
           <strong>+{xpEarned} XP</strong>
         </div>
 
+        {stats.isOnline && stats.onlineStandings?.length > 0 && (
+          <div className="online-standings-box">
+            <div className="roster-header">
+              <span>🌐 LIVE ROOM STANDINGS</span>
+              <span>#{stats.onlineRoomCode}</span>
+            </div>
+            {stats.onlineStandings.map((row) => (
+              <div key={row.id} className={`standings-row ${row.isLocal ? 'me' : ''}`}>
+                <span className="roster-slot">#{row.rank}</span>
+                <span className="roster-dot" style={{ backgroundColor: row.color || '#38bdf8' }} />
+                <span className="standings-name">
+                  {row.name} {row.isLocal ? '(You)' : ''}
+                </span>
+                <span className="standings-time">
+                  {row.finished && row.finishMs ? formatRaceTime(row.finishMs) : 'RACING...'}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="pause-actions">
-          {stats.gameMode === 'race' && onNextRace && (
+          {stats.isOnline && onBackToOnlineLobby && (
+            <button type="button" className="btn-primary" onClick={onBackToOnlineLobby}>
+              {isOnlineHost ? '🌐 Rematch / Online Room' : '🌐 Back to Online Room'}
+            </button>
+          )}
+          {!stats.isOnline && stats.gameMode === 'race' && onNextRace && (
             <button type="button" className="btn-primary" onClick={onNextRace}>
               Next Race →
             </button>
           )}
-          <button
-            type="button"
-            className={stats.gameMode === 'race' ? 'btn-secondary' : 'btn-primary'}
-            onClick={onRetry}
-          >
-            Retry Race (R)
-          </button>
+          {!stats.isOnline && (
+            <button
+              type="button"
+              className={stats.gameMode === 'race' ? 'btn-secondary' : 'btn-primary'}
+              onClick={onRetry}
+            >
+              Retry Race (R)
+            </button>
+          )}
           <button type="button" className="btn-secondary" onClick={onOpenGarage}>
             Open 3D Garage
           </button>

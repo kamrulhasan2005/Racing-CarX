@@ -38,10 +38,13 @@ export function GameplayHUD({
   let objectiveDetail = `${stats.missionProgress?.current || 0}/${stats.missionProgress?.target || 0} ${stats.missionProgress?.unit || ''}`;
 
   if (isRace) {
+    const totalRacers = stats.raceTotalRacers || 6;
     const totalLaps = stats.totalLaps || 2;
     const targetDist = (stats.trackLength || 1800) * totalLaps;
     objectivePct = Math.min(100, Math.round((stats.distanceMeters / targetDist) * 100));
-    objectiveLabel = `POS ${stats.racePos || 6}/6`;
+    objectiveLabel = stats.isOnline
+      ? `🌐 #${stats.onlineRoomCode} · POS ${stats.racePos || 1}/${totalRacers}`
+      : `POS ${stats.racePos || 6}/${totalRacers}`;
     objectiveDetail = `LAP ${stats.currentLap || 1}/${totalLaps}`;
   } else if (stats.gameMode === 'timetrial') {
     const target = modeSpec.targetDistanceMeters;
@@ -105,7 +108,7 @@ export function GameplayHUD({
                   <div className="hud-pos-badge">
                     <span className="hud-label">POS.</span>
                     <strong className="hud-pos-val">
-                      {stats.racePos || 6}<small>/6</small>
+                      {stats.racePos || 6}<small>/{stats.raceTotalRacers || 6}</small>
                     </strong>
                   </div>
                   <div className="hud-pos-badge">

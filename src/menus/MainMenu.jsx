@@ -18,6 +18,7 @@ export function MainMenu({
   isInstalledApp,
   onInstallApp,
   onPlay,
+  onOpenOnline,
   onOpenGarage,
   onOpenUpgrades,
   onOpenMissions,
@@ -97,6 +98,14 @@ export function MainMenu({
               <span className="play-env-pill">{activeEnv.icon} {activeEnv.name.split(' ')[0]}</span>
             </div>
             <small>{selectedCar.name} · {saveData.selectedTimeOfDay === 'day' ? 'Daylight' : 'Evening Sunset'}</small>
+          </button>
+
+          <button type="button" className="menu-online-btn" onClick={onOpenOnline}>
+            <div className="play-btn-row">
+              <span>🌐 ONLINE RACE (FRIENDS)</span>
+              <span className="play-env-pill">ROOM #</span>
+            </div>
+            <small>Host gets a 6-digit number · Friends type number to join & race live</small>
           </button>
 
           <div className="menu-secondary-grid menu-three-grid">

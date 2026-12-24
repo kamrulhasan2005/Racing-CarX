@@ -10,6 +10,7 @@ import { CoinManager } from './CoinManager';
 import { CollisionSystem } from './CollisionSystem';
 import { GarageStage } from './GarageStage';
 import { RaceManager } from './RaceManager';
+import { RemotePlayersManager } from './RemotePlayersManager';
 import { AudioManager } from './AudioManager';
 import { ParticleFX } from './ParticleFX';
 import { getAtmosphereConfig } from './EnvironmentManager';
@@ -123,7 +124,12 @@ export class GameEngine {
     this.collisionSystem = new CollisionSystem();
     this.garageStage = new GarageStage(this.scene);
     this.raceManager = new RaceManager(this.scene);
+    this.remotePlayersManager = new RemotePlayersManager(this.scene);
     this.particleFX = new ParticleFX(this.scene);
+    this.onlineContext = null;
+    this.onlinePublishAccum = 0;
+    this.raceTotalRacers = 6;
+    this.onlineStandings = [];
     this.lastRacePos = 6;
     this.racePos = 6;
     this.audioManager = new AudioManager(callbacks.soundEnabled ?? true);
@@ -360,6 +366,8 @@ export class GameEngine {
     this.trafficManager.reset();
     this.coinManager.reset();
     this.raceManager.stop();
+    this.remotePlayersManager.clear();
+    this.onlineContext = null;
     this.particleFX.reset();
     this.playerCar.reset(72, 0, 0);
     this.rebuildRoad();
@@ -375,6 +383,8 @@ export class GameEngine {
     this.trafficManager.reset();
     this.coinManager.reset();
     this.raceManager.stop();
+    this.remotePlayersManager.clear();
+    this.onlineContext = null;
     this.particleFX.reset();
     this.setHighwayVisible(false);
     this.garageStage.setVehicle(carSpec, customization);
@@ -399,6 +409,7 @@ export class GameEngine {
   }
 
   startRace(gameMode = 'race', activeMissionId = 'dist_2000', completedMissionIds = []) {
+    this.onlineContext = null;
     this.audioManager.unlock();
     this.gameMode = gameMode;
     this.activeMissionId = activeMissionId;
@@ -408,6 +419,93 @@ export class GameEngine {
     this.setHighwayVisible(true);
     this.applySceneAtmosphere();
     this.restartRun();
+  }
+
+  startOnlineRace(roomSnapshot, localPlayerId, onPublishState) {
+    this.audioManager.unlock();
+    this.environmentId = roomSnapshot.environmentId || this.environmentId;
+    this.timeOfDay = roomSnapshot.timeOfDay || this.timeOfDay;
+    this.onlineContext = {
+      roomCode: roomSnapshot.roomCode,
+      localPlayerId,
+      players: roomSnapshot.players || [],
+      totalLaps: roomSnapshot.totalLaps || 2,
+      fillBots: roomSnapshot.fillBots !== false,
+      onPublishState,
+    };
+    this.gameMode = 'race';
+    this.mode = 'playing';
+    this.garageStage.setVisible(false);
+    this.setHighwayVisible(true);
+    this.applySceneAtmosphere();
+    this.restartRun();
+  }
+
+  ingestOnlinePlayerState(packet) {
+    this.remotePlayersManager.ingestState(packet);
+  }
+
+  publishOnlineTelemetry(playerTotalProg, finished = false) {
+    if (!this.onlineContext?.onPublishState) return;
+    this.onlineContext.onPublishState({
+      s: Number(this.playerCar.trackS.toFixed(2)),
+      lat: Number(this.playerCar.lateralOffset.toFixed(2)),
+      seg: this.playerCar.segmentId || 'main',
+      airY: Number((this.playerCar.airY || 0).toFixed(2)),
+      pitch: Number((this.playerCar.airPitch || 0).toFixed(3)),
+      roll: Number((this.playerCar.airRoll || 0).toFixed(3)),
+      spd: Math.round(this.playerCar.speedKmh || 0),
+      nitro: Boolean(this.playerCar.isNitroActive),
+      prog: Number((playerTotalProg || 0).toFixed(4)),
+      lap: this.currentLap,
+      fin: Boolean(finished),
+      finMs: finished ? Math.round(this.elapsedSeconds * 1000) : null,
+    });
+  }
+
+  updateOnlineStandings(playerTotalProg) {
+    if (!this.onlineContext) return 1;
+    const players = this.onlineContext.players || [];
+    const me = players.find((p) => p.id === this.onlineContext.localPlayerId);
+    const localFinished = this.isGameOver && this.runResultType === 'victory';
+
+    const entries = [
+      {
+        id: this.onlineContext.localPlayerId,
+        name: me?.name || 'You',
+        isLocal: true,
+        isBot: false,
+        progress: playerTotalProg,
+        finished: localFinished,
+        finishMs: localFinished ? Math.round(this.elapsedSeconds * 1000) : null,
+        color: '#22c55e',
+      },
+      ...this.remotePlayersManager.getRacersForLeaderboard(),
+      ...this.raceManager.getActiveBotRacersForLeaderboard(),
+    ];
+
+    entries.sort((a, b) => {
+      if (a.finished && b.finished && a.finishMs !== null && b.finishMs !== null) {
+        return a.finishMs - b.finishMs;
+      }
+      if (a.finished !== b.finished) return a.finished ? -1 : 1;
+      return b.progress - a.progress;
+    });
+
+    this.remotePlayersManager.updateRankTags(entries);
+    this.onlineStandings = entries.map((e, idx) => ({
+      rank: idx + 1,
+      id: e.id,
+      name: e.name,
+      isLocal: e.isLocal,
+      isBot: e.isBot,
+      finished: e.finished,
+      finishMs: e.finishMs,
+      color: e.color,
+    }));
+
+    const myIdx = entries.findIndex((e) => e.isLocal);
+    return myIdx >= 0 ? myIdx + 1 : 1;
   }
 
   showBonusPopup(text) {
@@ -475,30 +573,66 @@ export class GameEngine {
 
     this.currentLap = 1;
     this.completedLaps = 0;
-    this.totalLaps = this.gameMode === 'race' ? modeSpec.targetLaps || this.trackSystem.defaultLaps : 1;
+    this.totalLaps = this.onlineContext
+      ? this.onlineContext.totalLaps || 2
+      : this.gameMode === 'race'
+      ? modeSpec.targetLaps || this.trackSystem.defaultLaps
+      : 1;
     this.lapStartTime = 0;
     this.bestLapSeconds = null;
     this.nextCheckpointIdx = 0;
+    this.onlinePublishAccum = 0;
+    this.onlineStandings = [];
 
-    this.playerCar.reset(this.gameMode === 'race' ? 0 : 52, this.gameMode === 'race' ? 2.4 : 0, 0);
-    this.playerCar.syncToTrack(this.trackSystem);
-    this.cameraController.resetToTrack(this.playerCar, this.trackSystem);
+    const gridSlots = [
+      { sOffset: 24, lat: -2.4 },
+      { sOffset: 24, lat: 2.4 },
+      { sOffset: 12, lat: -2.4 },
+      { sOffset: 12, lat: 2.4 },
+      { sOffset: 0, lat: -2.4 },
+      { sOffset: 0, lat: 2.4 },
+    ];
+
+    if (this.onlineContext) {
+      const players = this.onlineContext.players || [];
+      const me = players.find((p) => p.id === this.onlineContext.localPlayerId);
+      const mySlot = me?.slotIndex ?? 0;
+      const startSlot = gridSlots[mySlot % gridSlots.length];
+      this.playerCar.reset(0, startSlot.lat, startSlot.sOffset);
+      this.playerCar.syncToTrack(this.trackSystem);
+      this.cameraController.resetToTrack(this.playerCar, this.trackSystem);
+
+      this.remotePlayersManager.start(this.trackSystem, players, this.onlineContext.localPlayerId);
+      const occupiedSlots = players.map((p) => p.slotIndex ?? 0);
+      const botCount = this.onlineContext.fillBots ? Math.max(0, 6 - players.length) : 0;
+      this.raceManager.start(this.trackSystem, this.totalLaps, botCount, occupiedSlots);
+      this.raceTotalRacers = Math.max(1, players.length + botCount);
+      this.racePos = mySlot + 1;
+      this.lastRacePos = this.racePos;
+      this.updateOnlineStandings(0);
+    } else {
+      this.remotePlayersManager.clear();
+      this.playerCar.reset(this.gameMode === 'race' ? 0 : 52, this.gameMode === 'race' ? 2.4 : 0, 0);
+      this.playerCar.syncToTrack(this.trackSystem);
+      this.cameraController.resetToTrack(this.playerCar, this.trackSystem);
+
+      if (this.gameMode === 'race') {
+        this.raceManager.start(this.trackSystem, this.totalLaps, 5, [5]);
+        this.raceTotalRacers = 6;
+        this.racePos = 6;
+        this.lastRacePos = 6;
+      } else {
+        this.raceManager.stop();
+        this.raceTotalRacers = 1;
+        this.racePos = 1;
+        this.lastRacePos = 1;
+      }
+    }
 
     this.trafficManager.reset();
     this.coinManager.reset();
     this.obstacleManager.reset();
     this.particleFX.reset();
-
-    if (this.gameMode === 'race') {
-      this.raceManager.start(this.trackSystem, this.totalLaps);
-      this.racePos = 6;
-      this.lastRacePos = 6;
-    } else {
-      this.raceManager.stop();
-      this.racePos = 1;
-      this.lastRacePos = 1;
-    }
-
     this.inputController.setSteeringMode(this.steeringMode, true);
     this.lastTime = performance.now();
     this.emitTelemetry(60, this.getSnapshotCarState());
@@ -666,7 +800,11 @@ export class GameEngine {
       isPaused: this.isPaused,
       isGameOver: this.isGameOver,
       runResultType: this.runResultType,
+      isOnline: Boolean(this.onlineContext),
+      onlineRoomCode: this.onlineContext?.roomCode || null,
       racePos: this.racePos,
+      raceTotalRacers: this.raceTotalRacers,
+      onlineStandings: this.onlineStandings,
       currentLap: this.currentLap,
       totalLaps: this.totalLaps,
       bestLapSeconds: this.bestLapSeconds,
@@ -684,7 +822,10 @@ export class GameEngine {
             checkpoints: this.trackSystem.minimapCheckpoints,
             playerSegment: this.playerCar.segmentId,
             player: { ...playerMinimap, angle: playerHeadingRad },
-            rivals: this.gameMode === 'race' ? this.raceManager.getMinimapRacers() : [],
+            rivals:
+              this.gameMode === 'race'
+                ? [...this.raceManager.getMinimapRacers(), ...this.remotePlayersManager.getMinimapPeers()]
+                : [],
           }
         : null,
       countdownText:
@@ -719,12 +860,24 @@ export class GameEngine {
       this.audioManager.playCrash();
     }
 
+    const curProgFrac = this.trackSystem
+      ? this.trackSystem.getProgressFraction(this.playerCar.segmentId, this.playerCar.trackS)
+      : 0;
+    const playerTotalProg = this.completedLaps + curProgFrac;
+    if (this.onlineContext) {
+      this.updateOnlineStandings(playerTotalProg);
+      this.publishOnlineTelemetry(playerTotalProg, resultType === 'victory');
+    }
+
     const finalStats = {
       distanceMeters: Math.round(this.distanceMeters),
       distanceKm: (this.distanceMeters / 1000).toFixed(2),
       elapsedMs: Math.round(this.elapsedSeconds * 1000),
       bestLapSeconds: this.bestLapSeconds,
       racePos: this.racePos,
+      raceTotalRacers: this.raceTotalRacers,
+      isOnline: Boolean(this.onlineContext),
+      onlineStandings: this.onlineStandings,
       score: Math.floor(this.scoreFloat),
       maxSpeedKmh: Math.round(this.maxSpeedKmh),
       runCoins: this.runCoins,
@@ -968,7 +1121,9 @@ export class GameEngine {
           if (this.gameMode === 'race') {
             if (this.completedLaps >= this.totalLaps) {
               const playerProg = this.completedLaps + curProgFrac;
-              const finalPos = this.raceManager.getPlayerPosition(playerProg);
+              const finalPos = this.onlineContext
+                ? this.updateOnlineStandings(playerProg)
+                : this.raceManager.getPlayerPosition(playerProg);
               this.racePos = finalPos;
               const podiumCoins = finalPos === 1 ? 850 : finalPos === 2 ? 550 : finalPos === 3 ? 380 : 180;
               const podiumXp = finalPos === 1 ? 260 : finalPos === 2 ? 170 : finalPos === 3 ? 120 : 70;
@@ -1045,9 +1200,30 @@ export class GameEngine {
             dt,
             this.rampManager
           );
-          this.racePos = this.raceManager.getPlayerPosition(playerTotalProg);
+          if (this.onlineContext) {
+            this.remotePlayersManager.update(dt);
+            this.racePos = this.updateOnlineStandings(playerTotalProg);
+            const peerHit = this.remotePlayersManager.checkPlayerBump(
+              this.playerCar.segmentId,
+              this.playerCar.position,
+              this.playerCar.trackS,
+              this.playerCar.lateralOffset,
+              this.playerCar.airY
+            );
+            if (peerHit && this.bumpCooldown <= 0) {
+              this.bumpCooldown = 0.5;
+              this.handleImpact('light', peerHit.pushDir);
+            }
+            this.onlinePublishAccum += dt;
+            if (this.onlinePublishAccum >= 0.055) {
+              this.onlinePublishAccum = 0;
+              this.publishOnlineTelemetry(playerTotalProg, false);
+            }
+          } else {
+            this.racePos = this.raceManager.getPlayerPosition(playerTotalProg);
+          }
           if (this.racePos < this.lastRacePos) {
-            this.showBonusPopup(`OVERTAKE! POS ${this.racePos}/6`);
+            this.showBonusPopup(`OVERTAKE! POS ${this.racePos}/${this.raceTotalRacers}`);
             this.audioManager.playOvertake();
           }
           this.lastRacePos = this.racePos;
@@ -1201,6 +1377,10 @@ export class GameEngine {
         );
       }
     } else if (this.isGameOver) {
+      if (this.onlineContext) {
+        this.remotePlayersManager.update(dt);
+        this.updateOnlineStandings(this.completedLaps + 1);
+      }
       this.particleFX.update(this.playerCar, carState, dt);
       if (this.crashShakeTimer > 0) {
         this.crashShakeTimer -= dt;
@@ -1251,6 +1431,7 @@ export class GameEngine {
     this.rampManager.dispose();
     this.coinManager.dispose();
     this.raceManager.dispose();
+    this.remotePlayersManager.dispose();
     this.garageStage.dispose();
     this.roadManager.dispose();
     if (this.pmremEnvRT) this.pmremEnvRT.dispose();

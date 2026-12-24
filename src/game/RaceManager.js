@@ -97,6 +97,7 @@ export class RaceManager {
         profile,
         assembly,
         badgeSprite,
+        enabled: true,
         trackS: 0,
         prevTrackS: 0,
         segmentId: 'main',
@@ -124,24 +125,39 @@ export class RaceManager {
     }
   }
 
-  start(trackSystem, totalLaps = 2) {
-    this.active = true;
+  start(trackSystem, totalLaps = 2, activeBotCount = 5, occupiedSlots = []) {
     this.track = trackSystem;
     this.totalLaps = totalLaps;
 
+    if (activeBotCount <= 0) {
+      this.stop();
+      return;
+    }
+
+    this.active = true;
     const L = trackSystem.totalLength;
 
-    // 2x3 Starting Grid ahead of finish line (Player starts in Row 3 right at s = 0, lat = +1.8)
+    // 2x3 Starting Grid ahead of finish line
     const gridSlots = [
       { sOffset: 24, lat: -2.4 },
       { sOffset: 24, lat: 2.4 },
       { sOffset: 12, lat: -2.4 },
       { sOffset: 12, lat: 2.4 },
       { sOffset: 0, lat: -2.4 },
+      { sOffset: 0, lat: 2.4 },
     ];
+    const openSlots = gridSlots.filter((_, idx) => !occupiedSlots.includes(idx));
+    const slotsToUse = openSlots.length >= activeBotCount ? openSlots : gridSlots;
 
     this.rivals.forEach((rival, idx) => {
-      const slot = gridSlots[idx];
+      rival.enabled = idx < activeBotCount;
+      if (!rival.enabled) {
+        rival.assembly.root.visible = false;
+        rival.totalProgress = -1;
+        return;
+      }
+
+      const slot = slotsToUse[idx % slotsToUse.length];
       rival.trackS = slot.sOffset;
       rival.prevTrackS = slot.sOffset;
       rival.segmentId = 'main';
@@ -203,6 +219,7 @@ export class RaceManager {
   getPlayerPosition(playerTotalProgress) {
     let aheadCount = 0;
     for (const rival of this.rivals) {
+      if (!rival.enabled) continue;
       if (rival.totalProgress > playerTotalProgress) {
         aheadCount += 1;
       }
@@ -210,9 +227,27 @@ export class RaceManager {
     return aheadCount + 1;
   }
 
+  getActiveBotRacersForLeaderboard() {
+    if (!this.active) return [];
+    return this.rivals
+      .filter((r) => r.enabled)
+      .map((r) => ({
+        id: `bot_${r.id}`,
+        name: `${r.name} (AI)`,
+        isLocal: false,
+        isBot: true,
+        rival: r,
+        progress: r.totalProgress,
+        finished: r.completedLaps >= this.totalLaps,
+        finishMs: null,
+        color: r.profile.color,
+      }));
+  }
+
   updateRankBadges(playerTotalProgress) {
     const entries = [{ isPlayer: true, progress: playerTotalProgress }];
     for (const rival of this.rivals) {
+      if (!rival.enabled) continue;
       entries.push({ isPlayer: false, rival, progress: rival.totalProgress });
     }
     entries.sort((a, b) => b.progress - a.progress);
@@ -229,10 +264,10 @@ export class RaceManager {
   }
 
   checkRivalCollision(playerSegmentId, playerWorldPos, playerS, playerLat, playerAirY, playerSpeedKmh, isNitroActive) {
-    if (!this.track) return null;
+    if (!this.track || !this.active) return null;
 
     for (const rival of this.rivals) {
-      if (rival.bumpCooldown > 0) continue;
+      if (!rival.enabled || rival.bumpCooldown > 0) continue;
       if (rival.segmentId !== playerSegmentId) continue;
       if (playerWorldPos && Math.abs(playerWorldPos.y - rival.assembly.root.position.y) > 2.0) continue;
 
@@ -268,20 +303,22 @@ export class RaceManager {
   }
 
   getMinimapRacers() {
-    if (!this.track) return [];
-    return this.rivals.map((r) => {
-      const pt = this.track.projectToMinimap(
-        r.assembly.root.position.x,
-        r.assembly.root.position.z
-      );
-      return {
-        id: r.id,
-        rank: r.lastDisplayedRank,
-        x: pt.x,
-        y: pt.y,
-        color: r.profile.color,
-      };
-    });
+    if (!this.track || !this.active) return [];
+    return this.rivals
+      .filter((r) => r.enabled)
+      .map((r) => {
+        const pt = this.track.projectToMinimap(
+          r.assembly.root.position.x,
+          r.assembly.root.position.z
+        );
+        return {
+          id: r.id,
+          rank: r.lastDisplayedRank,
+          x: pt.x,
+          y: pt.y,
+          color: r.profile.color,
+        };
+      });
   }
 
   update(playerTotalProgress, playerSegmentId, playerS, playerLat, trafficVehicles, obstacles, dt, rampManager = null) {
@@ -290,6 +327,7 @@ export class RaceManager {
     const branch = this.track.segments.upper_branch;
 
     for (const rival of this.rivals) {
+      if (!rival.enabled) continue;
       if (rival.bumpCooldown > 0) rival.bumpCooldown = Math.max(0, rival.bumpCooldown - dt);
       if (rival.stunTimer > 0) rival.stunTimer = Math.max(0, rival.stunTimer - dt);
       if (rival.mistakeTimer > 0) rival.mistakeTimer = Math.max(0, rival.mistakeTimer - dt);

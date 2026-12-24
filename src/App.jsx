@@ -4,6 +4,7 @@ import { GameplayHUD } from './components/GameplayHUD';
 import { GameOverModal } from './components/GameOverModal';
 import { TouchControls } from './controls/TouchControls';
 import { MainMenu } from './menus/MainMenu';
+import { OnlineLobbyModal } from './menus/OnlineLobbyModal';
 import { DailyRewardsModal } from './menus/DailyRewardsModal';
 import { StatsModal } from './menus/StatsModal';
 import { SettingsModal } from './menus/SettingsModal';
@@ -11,6 +12,7 @@ import { MissionsModal } from './missions/MissionsModal';
 import { GarageView } from './garage/GarageView';
 import { getCarById } from './garage/carCatalog';
 import { ENVIRONMENTS } from './game/EnvironmentManager';
+import { generateRoomCode, OnlineRoomClient } from './network/OnlineRoomClient';
 import {
   isMobileOrTouchDevice,
   isPortraitViewport,
@@ -33,7 +35,17 @@ export default function App() {
   const [saveData, setSaveData] = useState(() => loadSaveData());
   const [screen, setScreen] = useState('menu'); // 'menu' | 'garage' | 'playing'
   const [garageInitialTab, setGarageInitialTab] = useState('overview');
-  const [activeModal, setActiveModal] = useState(null); // 'daily' | 'stats' | 'settings' | 'missions' | 'install' | null
+  const [activeModal, setActiveModal] = useState(null); // 'daily' | 'stats' | 'settings' | 'missions' | 'install' | 'online' | null
+  const [onlinePlayerName, setOnlinePlayerName] = useState(() => {
+    try {
+      return localStorage.getItem('rcx_online_name') || `Racer-${Math.floor(100 + Math.random() * 899)}`;
+    } catch {
+      return 'Racer';
+    }
+  });
+  const [onlineStatus, setOnlineStatus] = useState({ status: 'idle', message: '', roomCode: '', isHost: false });
+  const [onlineRoomState, setOnlineRoomState] = useState(null);
+  const onlineClientRef = useRef(null);
   const [lastXpEarned, setLastXpEarned] = useState(0);
   const [dismissPortraitTip, setDismissPortraitTip] = useState(false);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
@@ -67,7 +79,11 @@ export default function App() {
     isPaused: false,
     isGameOver: false,
     runResultType: 'crash',
+    isOnline: false,
+    onlineRoomCode: null,
     racePos: 6,
+    raceTotalRacers: 6,
+    onlineStandings: [],
     currentLap: 1,
     totalLaps: 2,
     elapsedMs: 0,
@@ -205,9 +221,106 @@ export default function App() {
   const handleReturnToMenu = useCallback(() => {
     setScreen('menu');
     setActiveModal(null);
+    if (onlineClientRef.current) {
+      onlineClientRef.current.disconnect(true);
+      setOnlineRoomState(null);
+      setOnlineStatus({ status: 'idle', message: '', roomCode: '', isHost: false });
+    }
     if (engineRef.current) {
       engineRef.current.enterMenuPreview();
     }
+  }, []);
+
+  const ensureOnlineClient = useCallback(() => {
+    if (onlineClientRef.current) return onlineClientRef.current;
+    const client = new OnlineRoomClient({
+      onStatusChange: (st) => setOnlineStatus(st),
+      onLobbyUpdate: (room) => setOnlineRoomState(room),
+      onRemoteState: (packet) => {
+        engineRef.current?.ingestOnlinePlayerState(packet);
+      },
+      onRaceStart: (snapshot) => {
+        setActiveModal(null);
+        setScreen('playing');
+        if (isMobileOrTouchDevice()) {
+          tryEnterLandscapeMode().catch(() => {});
+        }
+        if (engineRef.current) {
+          engineRef.current.startOnlineRace(snapshot, client.playerId, (telemetry) => {
+            client.publishRaceState(telemetry);
+          });
+        }
+      },
+      onBackToLobby: () => {
+        setScreen('menu');
+        setActiveModal('online');
+        engineRef.current?.enterMenuPreview();
+      },
+      onError: () => {},
+    });
+    onlineClientRef.current = client;
+    return client;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      onlineClientRef.current?.dispose();
+    };
+  }, []);
+
+  const getLocalOnlineDriverMeta = useCallback(() => {
+    const car = getCarById(saveData.selectedCarId);
+    const custom = saveData.carCustomizations[car.id] || {};
+    return {
+      name: (onlinePlayerName || 'Racer').trim() || 'Racer',
+      carId: car.id,
+      carName: car.name,
+      paintColor: custom.paintColor || car.defaultColor,
+      spoilerStyle: custom.spoilerStyle || car.spoilerStyle,
+    };
+  }, [onlinePlayerName, saveData.selectedCarId, saveData.carCustomizations]);
+
+  const handleChangeOnlineName = useCallback((nextName) => {
+    setOnlinePlayerName(nextName);
+    try {
+      localStorage.setItem('rcx_online_name', nextName);
+    } catch {
+      // ignore
+    }
+    const car = getCarById(saveData.selectedCarId);
+    const custom = saveData.carCustomizations[car.id] || {};
+    onlineClientRef.current?.updateLocalCar(car, custom, nextName);
+  }, [saveData.selectedCarId, saveData.carCustomizations]);
+
+  const handleCreateOnlineRoom = useCallback(() => {
+    const client = ensureOnlineClient();
+    const code = generateRoomCode();
+    client.connectAndSubscribe(code, true, getLocalOnlineDriverMeta(), {
+      environmentId: saveData.selectedEnvironmentId,
+      timeOfDay: saveData.selectedTimeOfDay,
+      totalLaps: 2,
+      fillBots: true,
+    });
+  }, [ensureOnlineClient, getLocalOnlineDriverMeta, saveData.selectedEnvironmentId, saveData.selectedTimeOfDay]);
+
+  const handleJoinOnlineRoom = useCallback((code) => {
+    const client = ensureOnlineClient();
+    client.connectAndSubscribe(code, false, getLocalOnlineDriverMeta());
+  }, [ensureOnlineClient, getLocalOnlineDriverMeta]);
+
+  const handleLeaveOnlineRoom = useCallback(() => {
+    onlineClientRef.current?.disconnect(true);
+    setOnlineRoomState(null);
+    setOnlineStatus({ status: 'idle', message: '', roomCode: '', isHost: false });
+  }, []);
+
+  const handleBackToOnlineLobby = useCallback(() => {
+    if (onlineClientRef.current?.isHost) {
+      onlineClientRef.current.hostReturnToLobby();
+    }
+    setScreen('menu');
+    setActiveModal('online');
+    engineRef.current?.enterMenuPreview();
   }, []);
 
   const handleSelectEnvironment = useCallback((envId) => {
@@ -459,6 +572,7 @@ export default function App() {
           isInstalledApp={isInstalledApp}
           onInstallApp={handleInstallApp}
           onPlay={() => handleStartPlay()}
+          onOpenOnline={() => setActiveModal('online')}
           onOpenGarage={() => handleOpenGarage('overview')}
           onOpenUpgrades={() => handleOpenGarage('upgrade')}
           onOpenMissions={() => setActiveModal('missions')}
@@ -545,8 +659,10 @@ export default function App() {
         <GameOverModal
           stats={stats}
           lastXpEarned={lastXpEarned}
+          isOnlineHost={Boolean(onlineStatus.isHost)}
           onRetry={handleRestart}
           onNextRace={handleNextRace}
+          onBackToOnlineLobby={handleBackToOnlineLobby}
           onOpenGarage={() => handleOpenGarage('overview')}
           onMainMenu={handleReturnToMenu}
         />
@@ -580,6 +696,23 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {activeModal === 'online' && (
+        <OnlineLobbyModal
+          playerName={onlinePlayerName}
+          onChangePlayerName={handleChangeOnlineName}
+          selectedCar={initialCarSpec}
+          onlineStatus={onlineStatus}
+          roomState={onlineRoomState}
+          localPlayerId={onlineClientRef.current?.playerId || ''}
+          onCreateRoom={handleCreateOnlineRoom}
+          onJoinRoom={handleJoinOnlineRoom}
+          onUpdateHostConfig={(cfg) => onlineClientRef.current?.updateHostSettings(cfg)}
+          onHostGo={() => onlineClientRef.current?.hostStartRace()}
+          onLeaveRoom={handleLeaveOnlineRoom}
+          onClose={() => setActiveModal(null)}
+        />
       )}
 
       {activeModal === 'missions' && (
