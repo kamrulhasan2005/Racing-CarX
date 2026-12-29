@@ -239,12 +239,19 @@ export function buildCarModel(carSpec, customization = {}) {
     roughnessMap: pbr.tireRoughnessMap,
     roughness: 0.98,
   });
-  const headLightMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
-  const tailLightMat = new THREE.MeshBasicMaterial({ color: '#991b1b' });
+  const headLightMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(2.2, 2.05, 1.45),
+    toneMapped: false,
+  });
+  const tailLightMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(1.05, 0.12, 0.12),
+    toneMapped: false,
+  });
   const flameMat = new THREE.MeshBasicMaterial({
-    color: '#38bdf8',
+    color: new THREE.Color(0.35, 1.75, 3.2),
+    toneMapped: false,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.92,
   });
 
   const bodyY = dims.wheelR + dims.height * 0.34;
@@ -461,10 +468,12 @@ export function buildCarModel(carSpec, customization = {}) {
 
   let underglowMesh = null;
   if (underglowColor) {
+    const hdrGlow = new THREE.Color(underglowColor).multiplyScalar(1.85);
     const glowMat = new THREE.MeshBasicMaterial({
-      color: underglowColor,
+      color: hdrGlow,
+      toneMapped: false,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.72,
       side: THREE.DoubleSide,
     });
     underglowMesh = new THREE.Mesh(

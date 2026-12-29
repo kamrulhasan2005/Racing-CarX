@@ -108,17 +108,32 @@ export class TrafficManager {
       clearcoat: 1.0,
       clearcoatRoughness: 0.06,
     });
-    this.tailLightMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
-    this.headLightMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
+    this.tailLightMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(2.2, 0.2, 0.2),
+      toneMapped: false,
+    });
+    this.headLightMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(2.0, 1.85, 1.28),
+      toneMapped: false,
+    });
     this.trimMat = new THREE.MeshStandardMaterial({
       color: '#1e293b',
       normalMap: cpbr.carbonNormalMap,
       roughnessMap: cpbr.carbonRoughnessMap,
       roughness: 0.85,
     });
-    this.taxiSignMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
-    this.policeRedMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
-    this.policeBlueMat = new THREE.MeshBasicMaterial({ color: '#3b82f6' });
+    this.taxiSignMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.85, 1.65, 0.55),
+      toneMapped: false,
+    });
+    this.policeRedMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(2.6, 0.18, 0.18),
+      toneMapped: false,
+    });
+    this.policeBlueMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.2, 0.65, 2.8),
+      toneMapped: false,
+    });
   }
 
   buildVehicleMesh(type, colorHex) {
@@ -440,8 +455,13 @@ export class TrafficManager {
 
     this.policeFlashTime += dt;
     const flashOn = Math.floor(this.policeFlashTime * 8) % 2 === 0;
-    this.policeRedMat.color.setHex(flashOn ? 0xff2222 : 0x450a0a);
-    this.policeBlueMat.color.setHex(flashOn ? 0x172554 : 0x3b82f6);
+    if (flashOn) {
+      this.policeRedMat.color.setRGB(2.8, 0.18, 0.18);
+      this.policeBlueMat.color.setRGB(0.12, 0.18, 0.45);
+    } else {
+      this.policeRedMat.color.setRGB(0.4, 0.06, 0.06);
+      this.policeBlueMat.color.setRGB(0.22, 0.72, 3.0);
+    }
 
     for (const item of this.pool) {
       if (!item.active) continue;

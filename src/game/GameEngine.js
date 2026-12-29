@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoadManager } from './RoadManager';
 import { TrackSystem } from './TrackSystem';
 import { RampManager } from './RampManager';
@@ -98,6 +102,20 @@ export class GameEngine {
     this.renderer.toneMappingExposure = 1.12;
 
     this.container.appendChild(this.renderer.domElement);
+
+    // Selective HDR Emissive Bloom post-processing pipeline
+    this.composer = new EffectComposer(this.renderer);
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5))),
+      0.38,
+      0.52,
+      0.95
+    );
+    this.outputPass = new OutputPass();
+    this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(this.outputPass);
 
     const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
@@ -293,6 +311,11 @@ export class GameEngine {
         sunColor: '#ffffff',
         hemiGround: '#0f172a',
       });
+      if (this.bloomPass) {
+        this.bloomPass.strength = 0.46;
+        this.bloomPass.threshold = 0.88;
+        this.bloomPass.radius = 0.52;
+      }
       return;
     }
 
@@ -315,6 +338,19 @@ export class GameEngine {
     } else {
       this.scene.fog.near = 90;
       this.scene.fog.far = 460;
+    }
+
+    if (this.bloomPass) {
+      const isEvening = this.timeOfDay === 'evening';
+      if (quality === 'medium') {
+        this.bloomPass.strength = isEvening ? 0.38 : 0.24;
+        this.bloomPass.threshold = isEvening ? 0.94 : 1.06;
+        this.bloomPass.radius = 0.45;
+      } else {
+        this.bloomPass.strength = isEvening ? 0.54 : 0.34;
+        this.bloomPass.threshold = isEvening ? 0.88 : 1.02;
+        this.bloomPass.radius = 0.55;
+      }
     }
 
     this.updateEnvironmentReflection(atmo);
@@ -908,6 +944,23 @@ export class GameEngine {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    if (this.composer) {
+      this.composer.setSize(width, height);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.resolution.set(
+        Math.max(1, Math.floor(width * 0.5)),
+        Math.max(1, Math.floor(height * 0.5))
+      );
+    }
+  }
+
+  renderFrame() {
+    if (this.composer && this.graphicsQuality !== 'low') {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   animate(now) {
@@ -919,7 +972,7 @@ export class GameEngine {
 
     if (this.mode === 'garage') {
       this.garageStage.update(this.camera, dt);
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
@@ -949,7 +1002,7 @@ export class GameEngine {
       );
       this.sunLight.target.position.copy(this.playerCar.position);
       this.roadManager.update(dt, this.playerCar);
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
@@ -1415,7 +1468,7 @@ export class GameEngine {
       this.emitTelemetry(fps, carState);
     }
 
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame();
   }
 
   dispose() {
@@ -1438,6 +1491,7 @@ export class GameEngine {
     this.roadManager.dispose();
     if (this.pmremEnvRT) this.pmremEnvRT.dispose();
     if (this.pmremGenerator) this.pmremGenerator.dispose();
+    if (this.composer) this.composer.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

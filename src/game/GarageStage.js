@@ -64,7 +64,8 @@ export class GarageStage {
 
     const ringGeo = new THREE.RingGeometry(2.82, 2.94, 64);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: '#38bdf8',
+      color: new THREE.Color(0.25, 1.65, 2.65),
+      toneMapped: false,
       side: THREE.DoubleSide,
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);

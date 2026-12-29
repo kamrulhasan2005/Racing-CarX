@@ -235,9 +235,13 @@ export class PlayerCar {
     if (m.headLightMat) {
       if (d > 0.55) {
         const flickerOn = Math.sin(performance.now() * 0.035) > -0.25;
-        m.headLightMat.color.setHex(flickerOn ? 0xfde047 : 0x475569);
+        if (flickerOn) {
+          m.headLightMat.color.setRGB(2.0, 1.65, 0.55);
+        } else {
+          m.headLightMat.color.setRGB(0.28, 0.34, 0.42);
+        }
       } else {
-        m.headLightMat.color.setHex(0xfef9c3);
+        m.headLightMat.color.setRGB(2.2, 2.05, 1.45);
       }
     }
   }
@@ -776,7 +780,11 @@ export class PlayerCar {
       spinMesh.rotation.x -= wheelSpinDelta;
     }
 
-    this.modelAssembly.tailLightMat.color.setHex(this.isBraking ? 0xff2222 : 0x991b1b);
+    if (this.isBraking) {
+      this.modelAssembly.tailLightMat.color.setRGB(3.1, 0.16, 0.16);
+    } else {
+      this.modelAssembly.tailLightMat.color.setRGB(1.05, 0.12, 0.12);
+    }
 
     for (const flame of this.modelAssembly.nitroFlames) {
       flame.visible = this.isNitroActive && !this.isFlipped;

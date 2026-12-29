@@ -548,10 +548,16 @@ export class RoadManager {
       })
     );
     this.lampMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: isEvening ? '#fde047' : '#fef9c3' })
+      new THREE.MeshBasicMaterial({
+        color: isEvening ? new THREE.Color(2.5, 2.0, 0.85) : new THREE.Color(1.35, 1.25, 0.95),
+        toneMapped: false,
+      })
     );
     this.beaconMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: '#ef4444' })
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(2.8, 0.2, 0.2),
+        toneMapped: false,
+      })
     );
     const facadeTex = this.trackTex(createBuildingFacadeTexture(isEvening));
     this.buildingMatA = this.trackMat(
@@ -575,7 +581,10 @@ export class RoadManager {
       })
     );
     this.windowGlowMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: isEvening ? '#fde047' : '#bae6fd' })
+      new THREE.MeshBasicMaterial({
+        color: isEvening ? new THREE.Color(1.75, 1.45, 0.55) : new THREE.Color(0.75, 0.9, 1.0),
+        toneMapped: !isEvening,
+      })
     );
     this.treeTrunkMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#5c4033', roughness: 0.92 }));
     this.treeCrownMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.85 }));
@@ -1059,8 +1068,18 @@ export class RoadManager {
     const poleGeo = this.trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 6.0, 6));
     const lampGeo = this.trackGeo(new THREE.BoxGeometry(0.55, 0.12, 0.25));
     const guideMarkerGeo = this.trackGeo(new THREE.BoxGeometry(0.18, 0.12, 1.4));
-    const cyanGuideMat = this.trackMat(new THREE.MeshBasicMaterial({ color: '#38bdf8' }));
-    const amberGuideMat = this.trackMat(new THREE.MeshBasicMaterial({ color: '#facc15' }));
+    const cyanGuideMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0.2, 1.75, 2.65),
+        toneMapped: false,
+      })
+    );
+    const amberGuideMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(2.45, 1.85, 0.2),
+        toneMapped: false,
+      })
+    );
     const tunnelStripGeo = this.trackGeo(new THREE.BoxGeometry(3.4, 0.15, 3.0));
 
     for (const seg of Object.values(this.track.segments)) {
@@ -1538,7 +1557,11 @@ export class RoadManager {
     if (this.beaconMat) {
       this.beaconPulseTime += dt;
       const on = Math.floor(this.beaconPulseTime * 2.2) % 2 === 0;
-      this.beaconMat.color.setHex(on ? 0xff2a2a : 0x7f1d1d);
+      if (on) {
+        this.beaconMat.color.setRGB(2.9, 0.22, 0.22);
+      } else {
+        this.beaconMat.color.setRGB(0.55, 0.06, 0.06);
+      }
     }
 
     if (this.roadReflector && playerCar && this.reflectorsQuality === 'high') {
