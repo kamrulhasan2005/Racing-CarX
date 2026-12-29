@@ -84,7 +84,7 @@ export class GameEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#7dd3fc');
-    this.scene.fog = new THREE.Fog('#bae6fd', 45, 240);
+    this.scene.fog = new THREE.FogExp2('#bae6fd', 0.0019);
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
@@ -299,8 +299,7 @@ export class GameEngine {
     if (this.mode === 'garage') {
       this.scene.background.set('#080d1a');
       this.scene.fog.color.set('#080d1a');
-      this.scene.fog.near = 14;
-      this.scene.fog.far = 42;
+      this.scene.fog.density = 0.022;
       this.ambientLight.color.set('#cbd5e1');
       this.ambientLight.intensity = 0.7;
       this.sunLight.color.set('#ffffff');
@@ -329,19 +328,16 @@ export class GameEngine {
     this.sunLight.color.set(atmo.sunColor);
     this.sunLight.intensity = atmo.sunInt;
 
+    const isEvening = this.timeOfDay === 'evening';
     if (quality === 'low') {
-      this.scene.fog.near = 60;
-      this.scene.fog.far = 230;
+      this.scene.fog.density = isEvening ? 0.0038 : 0.0029;
     } else if (quality === 'medium') {
-      this.scene.fog.near = 75;
-      this.scene.fog.far = 340;
+      this.scene.fog.density = isEvening ? 0.0029 : 0.0021;
     } else {
-      this.scene.fog.near = 90;
-      this.scene.fog.far = 460;
+      this.scene.fog.density = isEvening ? 0.0024 : 0.0016;
     }
 
     if (this.bloomPass) {
-      const isEvening = this.timeOfDay === 'evening';
       if (quality === 'medium') {
         this.bloomPass.strength = isEvening ? 0.38 : 0.24;
         this.bloomPass.threshold = isEvening ? 0.94 : 1.06;

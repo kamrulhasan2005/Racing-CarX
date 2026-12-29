@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v21-bloom';
+const CACHE_NAME = 'racing-carx-v22-volfog';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

@@ -730,6 +730,129 @@ export class RoadManager {
     this.roadReflector.position.set(0, 0.04, 80);
     this.rootGroup.add(this.roadReflector);
 
+    // Height-Stratified Volumetric Ground Mist Layers (FBM animated drifting fog below elevated overbridges)
+    this.volumetricFogGroup = new THREE.Group();
+    this.volumetricMistUniforms = {
+      uTime: { value: 0 },
+      uFogColor: { value: new THREE.Color(isEvening ? '#fb923c' : '#e0f2fe') },
+      uTintColor: { value: new THREE.Color(isEvening ? '#6d28d9' : '#7dd3fc') },
+      uOpacity: { value: isEvening ? 0.24 : 0.16 },
+    };
+    const makeMistMat = (opacityScale = 1.0) =>
+      this.trackMat(
+        new THREE.ShaderMaterial({
+          uniforms: {
+            uTime: this.volumetricMistUniforms.uTime,
+            uFogColor: this.volumetricMistUniforms.uFogColor,
+            uTintColor: this.volumetricMistUniforms.uTintColor,
+            uOpacity: { value: this.volumetricMistUniforms.uOpacity.value * opacityScale },
+          },
+          vertexShader: /* glsl */ `
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `,
+          fragmentShader: /* glsl */ `
+            uniform float uTime;
+            uniform vec3 uFogColor;
+            uniform vec3 uTintColor;
+            uniform float uOpacity;
+            varying vec2 vUv;
+
+            float hash(vec2 p) {
+              return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+            float noise(vec2 p) {
+              vec2 i = floor(p);
+              vec2 f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+                f.y
+              );
+            }
+            float fbm(vec2 p) {
+              float v = 0.0;
+              float a = 0.5;
+              for (int i = 0; i < 3; i++) {
+                v += a * noise(p);
+                p *= 2.05;
+                a *= 0.5;
+              }
+              return v;
+            }
+            void main() {
+              vec2 centered = (vUv - 0.5) * 2.0;
+              float radial = smoothstep(1.0, 0.18, length(centered));
+              float n1 = fbm(vUv * 7.5 + vec2(uTime * 0.025, uTime * 0.015));
+              float n2 = fbm(vUv * 12.0 - vec2(uTime * 0.018, -uTime * 0.02));
+              float density = smoothstep(0.28, 0.82, n1 * 0.65 + n2 * 0.45);
+              vec3 col = mix(uTintColor, uFogColor, smoothstep(0.2, 0.9, n1));
+              float alpha = density * radial * uOpacity;
+              gl_FragColor = vec4(col, alpha);
+            }
+          `,
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      );
+
+    const mistGeo = this.trackGeo(new THREE.PlaneGeometry(2400, 2400));
+    mistGeo.rotateX(-Math.PI / 2);
+    this.mistLayerLow = new THREE.Mesh(mistGeo, makeMistMat(1.0));
+    this.mistLayerLow.position.set(250, -1.8, -90);
+    this.volumetricFogGroup.add(this.mistLayerLow);
+
+    this.mistLayerMid = new THREE.Mesh(mistGeo, makeMistMat(0.62));
+    this.mistLayerMid.position.set(250, 4.2, -90);
+    this.volumetricFogGroup.add(this.mistLayerMid);
+
+    // Volumetric Sun / Sunset God-Ray Light Shafts streaming across bridges & valleys
+    this.godRayGroup = new THREE.Group();
+    const rayMat = this.trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: { value: new THREE.Color(isEvening ? '#fb923c' : '#fef9c3') },
+          uOpacity: { value: isEvening ? 0.14 : 0.085 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          varying vec2 vUv;
+          void main() {
+            float across = sin(vUv.x * 3.14159);
+            float along = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.12, vUv.y);
+            float alpha = across * across * along * uOpacity;
+            gl_FragColor = vec4(uColor, alpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      })
+    );
+    const rayGeo = this.trackGeo(new THREE.PlaneGeometry(110, 480));
+    for (let r = 0; r < 5; r += 1) {
+      const ray = new THREE.Mesh(rayGeo, rayMat);
+      ray.position.set(40 + r * 145, 95, -240 + r * 110);
+      ray.rotation.set(-0.22, 0.55, 0.34);
+      this.godRayGroup.add(ray);
+    }
+    this.volumetricFogGroup.add(this.godRayGroup);
+    this.rootGroup.add(this.volumetricFogGroup);
+
     if (this.environmentId === 'coastal' || this.environmentId === 'mountain' || this.environmentId === 'countryside') {
       const patchMat = this.trackMat(
         new THREE.MeshStandardMaterial({
@@ -1081,6 +1204,22 @@ export class RoadManager {
       })
     );
     const tunnelStripGeo = this.trackGeo(new THREE.BoxGeometry(3.4, 0.15, 3.0));
+    const isEveningMode = this.timeOfDay === 'evening';
+    const coneGeo = isEveningMode
+      ? this.trackGeo(new THREE.ConeGeometry(2.8, 5.9, 10, 1, true))
+      : null;
+    const coneMat = isEveningMode
+      ? this.trackMat(
+          new THREE.MeshBasicMaterial({
+            color: '#fde047',
+            transparent: true,
+            opacity: 0.085,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+          })
+        )
+      : null;
 
     for (const seg of Object.values(this.track.segments)) {
       const totalSteps = Math.floor(seg.totalLength / stepM);
@@ -1247,6 +1386,12 @@ export class RoadManager {
             const lamp = new THREE.Mesh(lampGeo, this.lampMat);
             lamp.position.set(side * (frame.halfWidth + 1.1), 5.95, 0);
             propGroup.add(lamp);
+
+            if (isEveningMode && coneGeo && coneMat) {
+              const cone = new THREE.Mesh(coneGeo, coneMat);
+              cone.position.set(side * (frame.halfWidth + 0.8), 2.98, 0);
+              propGroup.add(cone);
+            }
 
             if (frame.zone === 'overpass') {
               const guide = new THREE.Mesh(guideMarkerGeo, cyanGuideMat);
@@ -1540,9 +1685,21 @@ export class RoadManager {
     if (this.roadReflector) {
       this.roadReflector.visible = quality === 'high';
     }
+    if (this.volumetricFogGroup) {
+      this.volumetricFogGroup.visible = quality !== 'low';
+    }
+    if (this.mistLayerMid) {
+      this.mistLayerMid.visible = quality === 'high';
+    }
+    if (this.godRayGroup) {
+      this.godRayGroup.visible = quality === 'high';
+    }
   }
 
   update(dt = 0.016, playerCar = null) {
+    if (this.volumetricMistUniforms) {
+      this.volumetricMistUniforms.uTime.value += dt;
+    }
     if (this.cloudGroup) {
       this.cloudGroup.rotation.y += dt * 0.008;
     }
