@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v23-colorrain';
+const CACHE_NAME = 'racing-carx-v24-blackroad';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

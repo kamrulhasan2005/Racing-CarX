@@ -18,23 +18,15 @@ function createAsphaltTexture(environmentId) {
   canvas.height = 1024;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = environmentId === 'bridge' ? '#262d38' : environmentId === 'circuit' ? '#232832' : '#20252f';
+  ctx.fillStyle = environmentId === 'bridge' ? '#14171d' : environmentId === 'circuit' ? '#12151a' : '#0f1217';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Subtle tonal asphalt aggregate patches
-  for (let i = 0; i < 42; i += 1) {
-    const px = ((i * 197) % 980);
-    const py = ((i * 313) % 980);
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.05)';
-    ctx.fillRect(px, py, 64 + (i % 5) * 18, 88 + (i % 4) * 22);
-  }
-
-  // Fine stone aggregate grain
-  for (let i = 0; i < 8500; i += 1) {
+  // Subtle dark asphalt texture grain (keeps road genuinely pitch-black & rich!)
+  for (let i = 0; i < 6000; i += 1) {
     const x = Math.random() * canvas.width;
     const y = Math.random() * canvas.height;
-    const shade = 24 + Math.floor(Math.random() * 34);
-    ctx.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 6})`;
+    const shade = 10 + Math.floor(Math.random() * 18);
+    ctx.fillStyle = `rgb(${shade}, ${shade + 1}, ${shade + 2})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
@@ -44,9 +36,9 @@ function createAsphaltTexture(environmentId) {
     const cx = lanePx * (lane + 0.5);
     for (const tireOff of [-lanePx * 0.2, lanePx * 0.2]) {
       const grad = ctx.createLinearGradient(cx + tireOff - 22, 0, cx + tireOff + 22, 0);
-      grad.addColorStop(0, 'rgba(8, 10, 16, 0)');
-      grad.addColorStop(0.5, 'rgba(8, 10, 16, 0.28)');
-      grad.addColorStop(1, 'rgba(8, 10, 16, 0)');
+      grad.addColorStop(0, 'rgba(4, 5, 8, 0)');
+      grad.addColorStop(0.5, 'rgba(4, 5, 8, 0.35)');
+      grad.addColorStop(1, 'rgba(4, 5, 8, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(cx + tireOff - 22, 0, 44, canvas.height);
     }
@@ -487,11 +479,10 @@ export class RoadManager {
       new THREE.MeshStandardMaterial({
         map: this.roadTexture,
         normalMap: wpbr.asphaltNormalMap,
-        normalScale: new THREE.Vector2(0.55, 0.55),
-        roughnessMap: wpbr.asphaltRoughnessMap,
-        roughness: isEvening ? 0.62 : 0.92,
-        metalness: isEvening ? 0.28 : 0.08,
-        envMapIntensity: isEvening ? 1.35 : 0.95,
+        normalScale: new THREE.Vector2(0.22, 0.22),
+        roughness: isEvening ? 0.86 : 0.94,
+        metalness: 0.02,
+        envMapIntensity: 0.18,
       })
     );
 
@@ -507,10 +498,12 @@ export class RoadManager {
 
     this.shoulderMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: this.environmentId === 'city' ? '#334155' : '#26303d',
+        color: '#14181f',
         normalMap: wpbr.asphaltNormalMap,
-        normalScale: new THREE.Vector2(0.4, 0.4),
-        roughness: 0.9,
+        normalScale: new THREE.Vector2(0.2, 0.2),
+        roughness: 0.96,
+        metalness: 0.0,
+        envMapIntensity: 0.12,
       })
     );
 
@@ -718,18 +711,8 @@ export class RoadManager {
       this.rootGroup.add(this.waterReflector);
     }
 
-    // Dynamic Local Wet-Road Planar Reflector Strip gliding smoothly ahead of the player car
-    this.roadReflector = createPlanarReflector({
-      geometry: new THREE.PlaneGeometry(12.8, 34),
-      color: isEvening ? '#cbd5e1' : '#bae6fd',
-      textureSize: 384,
-      opacity: isEvening ? 0.34 : 0.16,
-      edgeFade: true,
-      clipBias: 0.003,
-    });
-    this.roadReflector.rotation.x = -Math.PI / 2;
-    this.roadReflector.position.set(0, 0.04, 80);
-    this.rootGroup.add(this.roadReflector);
+    // Keep road asphalt genuinely rich dark black (Planar reflector stays on Showroom floor & Ocean bays)
+    this.roadReflector = null;
 
     // Height-Stratified Volumetric Ground Mist Layers (FBM animated drifting fog below elevated overbridges)
     this.volumetricFogGroup = new THREE.Group();
@@ -1683,9 +1666,9 @@ export class RoadManager {
     const isRain = this.weather === 'rain';
     const isEvening = this.timeOfDay === 'evening';
     if (this.roadMat) {
-      this.roadMat.roughness = isRain ? 0.34 : isEvening ? 0.62 : 0.92;
-      this.roadMat.metalness = isRain ? 0.38 : isEvening ? 0.28 : 0.08;
-      this.roadMat.envMapIntensity = isRain ? 1.65 : isEvening ? 1.35 : 0.95;
+      this.roadMat.roughness = isRain ? 0.68 : isEvening ? 0.86 : 0.94;
+      this.roadMat.metalness = isRain ? 0.12 : 0.02;
+      this.roadMat.envMapIntensity = isRain ? 0.45 : 0.18;
     }
     if (this.volumetricMistUniforms) {
       this.volumetricMistUniforms.uOpacity.value = isRain
