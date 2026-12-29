@@ -139,15 +139,13 @@ export class TrafficManager {
   buildVehicleMesh(type, colorHex) {
     const group = new THREE.Group();
     const spec = VEHICLE_SPECS[type];
-    const cpbr = getCarPBRTextures();
     const bodyMat = new THREE.MeshPhysicalMaterial({
       color: colorHex,
-      normalMap: cpbr.paintNormalMap,
-      normalScale: new THREE.Vector2(0.14, 0.14),
-      metalness: type === 'bus' || type === 'truck' ? 0.3 : 0.7,
-      roughness: type === 'bus' || type === 'truck' ? 0.45 : 0.22,
-      clearcoat: type === 'bus' || type === 'truck' ? 0.45 : 0.92,
-      clearcoatRoughness: 0.12,
+      metalness: type === 'bus' || type === 'truck' ? 0.18 : 0.32,
+      roughness: type === 'bus' || type === 'truck' ? 0.48 : 0.26,
+      clearcoat: type === 'bus' || type === 'truck' ? 0.3 : 0.55,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 0.55,
     });
 
     if (type === 'bus') {

@@ -330,16 +330,17 @@ export class GameEngine {
         hemiGround: '#0f172a',
       });
       if (this.bloomPass) {
-        this.bloomPass.strength = 0.46;
-        this.bloomPass.threshold = 0.88;
-        this.bloomPass.radius = 0.52;
+        this.bloomPass.strength = 0.36;
+        this.bloomPass.threshold = 0.98;
+        this.bloomPass.radius = 0.44;
       }
       if (this.colorGradePass) {
-        this.colorGradePass.uniforms.uSaturation.value = 1.08;
-        this.colorGradePass.uniforms.uContrast.value = 1.08;
-        this.colorGradePass.uniforms.uVignette.value = 0.28;
+        this.colorGradePass.uniforms.uSaturation.value = 1.12;
+        this.colorGradePass.uniforms.uContrast.value = 1.09;
+        this.colorGradePass.uniforms.uVignette.value = 0.2;
         this.colorGradePass.uniforms.uShadowTint.value.set('#1e3a5f');
         this.colorGradePass.uniforms.uHighlightTint.value.set('#e0f2fe');
+        this.colorGradePass.uniforms.uSplitStrength.value = 0.05;
       }
       return;
     }
@@ -385,24 +386,24 @@ export class GameEngine {
         this.colorGradePass.uniforms.uHighlightTint.value.set('#fde68a');
         this.colorGradePass.uniforms.uSplitStrength.value = 0.18;
       } else {
-        this.colorGradePass.uniforms.uSaturation.value = 1.12;
-        this.colorGradePass.uniforms.uContrast.value = 1.07;
-        this.colorGradePass.uniforms.uVignette.value = 0.22;
+        this.colorGradePass.uniforms.uSaturation.value = 1.14;
+        this.colorGradePass.uniforms.uContrast.value = 1.08;
+        this.colorGradePass.uniforms.uVignette.value = 0.18;
         this.colorGradePass.uniforms.uShadowTint.value.set('#1e3a5f');
         this.colorGradePass.uniforms.uHighlightTint.value.set('#fef9c3');
-        this.colorGradePass.uniforms.uSplitStrength.value = 0.12;
+        this.colorGradePass.uniforms.uSplitStrength.value = 0.06;
       }
     }
 
     if (this.bloomPass) {
       if (quality === 'medium') {
-        this.bloomPass.strength = isEvening ? 0.38 : 0.24;
-        this.bloomPass.threshold = isEvening ? 0.94 : 1.06;
-        this.bloomPass.radius = 0.45;
+        this.bloomPass.strength = isEvening ? 0.32 : 0.2;
+        this.bloomPass.threshold = isEvening ? 1.0 : 1.18;
+        this.bloomPass.radius = 0.4;
       } else {
-        this.bloomPass.strength = isEvening ? 0.54 : 0.34;
-        this.bloomPass.threshold = isEvening ? 0.88 : 1.02;
-        this.bloomPass.radius = 0.55;
+        this.bloomPass.strength = isEvening ? 0.44 : 0.26;
+        this.bloomPass.threshold = isEvening ? 0.96 : 1.15;
+        this.bloomPass.radius = 0.46;
       }
     }
 
