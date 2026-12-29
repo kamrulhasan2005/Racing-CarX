@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildCarModel } from './CarBuilder';
-import { getCarPBRTextures, getWorldPBRTextures } from './pbrTextures';
+import { createPlanarReflector, getCarPBRTextures, getWorldPBRTextures } from './pbrTextures';
 
 /**
  * Interactive 3D Showroom turntable stage with silky-smooth inertial orbit camera.
@@ -12,6 +12,7 @@ export class GarageStage {
     this.group.visible = false;
     this.carMount = new THREE.Group();
     this.group.add(this.carMount);
+    this.floorReflector = null;
 
     this.currentAssembly = null;
     this.orbitYaw = 0.65;
@@ -57,7 +58,7 @@ export class GarageStage {
       envMapIntensity: 1.35,
     });
     const plinth = new THREE.Mesh(plinthGeo, plinthMat);
-    plinth.position.y = 0.04;
+    plinth.position.y = -0.05;
     plinth.receiveShadow = true;
     this.group.add(plinth);
 
@@ -68,8 +69,20 @@ export class GarageStage {
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.115;
+    ring.position.y = 0.025;
     this.group.add(ring);
+
+    // Real-time Planar Mirror Floor reflecting the car, alloy wheels, underglow & studio rim lights
+    this.floorReflector = createPlanarReflector({
+      geometry: new THREE.CircleGeometry(14.5, 48),
+      color: '#cbd5e1',
+      textureSize: 512,
+      opacity: 0.46,
+      radialFade: true,
+    });
+    this.floorReflector.rotation.x = -Math.PI / 2;
+    this.floorReflector.position.y = 0.022;
+    this.group.add(this.floorReflector);
 
     const keyLight = new THREE.SpotLight('#ffffff', 45, 28, Math.PI / 4, 0.5, 1.4);
     keyLight.position.set(4, 9, 5);
@@ -84,7 +97,13 @@ export class GarageStage {
     rimWarm.position.set(4.5, 2.5, -3.5);
     this.group.add(rimWarm);
 
-    this.carMount.position.y = 0.11;
+    this.carMount.position.y = 0.026;
+  }
+
+  setReflectorsEnabled(enabled) {
+    if (this.floorReflector) {
+      this.floorReflector.visible = Boolean(enabled);
+    }
   }
 
   setVehicle(carSpec, customization = {}) {
@@ -144,6 +163,11 @@ export class GarageStage {
   }
 
   dispose() {
+    if (this.floorReflector) {
+      this.floorReflector.geometry.dispose();
+      this.floorReflector.dispose();
+      this.floorReflector = null;
+    }
     this.scene.remove(this.group);
   }
 }

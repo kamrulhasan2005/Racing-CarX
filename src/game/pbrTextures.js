@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
 function hash2D(ix, iy) {
   const n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453123;
@@ -302,4 +303,85 @@ export function getWorldPBRTextures() {
     showroomRoughnessMap: showroomNR.roughnessMap,
   };
   return cache.world;
+}
+
+/**
+ * Creates a translucent, edge-faded real-time Planar Reflector using Three.js Reflector
+ * so mirror reflections blend naturally onto showroom floors, ocean water, and wet asphalt.
+ */
+export function createPlanarReflector({
+  geometry,
+  color = '#ffffff',
+  textureSize = 384,
+  opacity = 0.45,
+  edgeFade = false,
+  radialFade = false,
+  clipBias = 0.003,
+}) {
+  const customShader = {
+    name: 'TranslucentPlanarReflector',
+    uniforms: {
+      color: { value: null },
+      tDiffuse: { value: null },
+      textureMatrix: { value: null },
+      uOpacity: { value: opacity },
+      uEdgeFade: { value: edgeFade ? 1.0 : 0.0 },
+      uRadialFade: { value: radialFade ? 1.0 : 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      uniform mat4 textureMatrix;
+      varying vec4 vUv;
+      varying vec2 vLocalUv;
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      void main() {
+        vLocalUv = uv;
+        vUv = textureMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        #include <logdepthbuf_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 color;
+      uniform sampler2D tDiffuse;
+      uniform float uOpacity;
+      uniform float uEdgeFade;
+      uniform float uRadialFade;
+      varying vec4 vUv;
+      varying vec2 vLocalUv;
+      #include <logdepthbuf_pars_fragment>
+      void main() {
+        #include <logdepthbuf_fragment>
+        vec4 base = texture2DProj(tDiffuse, vUv);
+        float alpha = uOpacity;
+        if (uEdgeFade > 0.5) {
+          float fx = smoothstep(0.0, 0.2, vLocalUv.x) * smoothstep(1.0, 0.8, vLocalUv.x);
+          float fy = smoothstep(0.0, 0.18, vLocalUv.y) * smoothstep(1.0, 0.78, vLocalUv.y);
+          alpha *= fx * fy;
+        }
+        if (uRadialFade > 0.5) {
+          float d = length(vLocalUv - vec2(0.5, 0.5)) * 2.0;
+          alpha *= smoothstep(1.0, 0.25, d);
+        }
+        gl_FragColor = vec4(base.rgb * color, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  };
+
+  const reflector = new Reflector(geometry, {
+    shader: customShader,
+    color,
+    textureWidth: textureSize,
+    textureHeight: textureSize,
+    clipBias,
+    multisample: 0,
+  });
+  reflector.material.transparent = true;
+  reflector.material.depthWrite = false;
+  reflector.material.polygonOffset = true;
+  reflector.material.polygonOffsetFactor = -1;
+  reflector.material.polygonOffsetUnits = -1;
+  return reflector;
 }

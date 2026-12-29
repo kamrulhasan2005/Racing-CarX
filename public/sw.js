@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v19-pbr';
+const CACHE_NAME = 'racing-carx-v20-planarrefl';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

@@ -221,8 +221,6 @@ export class GameEngine {
   rebuildRoad() {
     this.roadManager.dispose();
     const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
-    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
-    this.pmremEnvRT = null;
     this.trackSystem = new TrackSystem(this.environmentId);
     this.roadManager = new RoadManager(
       this.scene,
@@ -231,6 +229,7 @@ export class GameEngine {
       this.timeOfDay,
       this.trackSystem
     );
+    this.roadManager.setReflectorsQuality(this.graphicsQuality);
     this.rampManager.populateForTrack(this.trackSystem);
     this.obstacleManager.populateForTrack(
       this.trackSystem,
@@ -273,6 +272,8 @@ export class GameEngine {
       this.camera.updateProjectionMatrix();
     }
     this.applySceneAtmosphere(quality);
+    this.roadManager?.setReflectorsQuality(quality);
+    this.garageStage?.setReflectorsEnabled(quality !== 'low');
     this.handleResize();
   }
 
@@ -947,6 +948,7 @@ export class GameEngine {
         this.playerCar.position.z + 12
       );
       this.sunLight.target.position.copy(this.playerCar.position);
+      this.roadManager.update(dt, this.playerCar);
       this.renderer.render(this.scene, this.camera);
       return;
     }
@@ -1351,7 +1353,7 @@ export class GameEngine {
         }
 
         this.particleFX.update(this.playerCar, carState, dt);
-        this.roadManager.update(dt);
+        this.roadManager.update(dt, this.playerCar);
         this.audioManager.updateDrivingAudio({
           active: !this.isGameOver,
           speedKmh: carState.speedKmh,

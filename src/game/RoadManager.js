@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TrackSystem, TUNNEL_ROOF_Y } from './TrackSystem';
-import { getCarPBRTextures, getWorldPBRTextures } from './pbrTextures';
+import { createPlanarReflector, getCarPBRTextures, getWorldPBRTextures } from './pbrTextures';
 
 export const ROAD_CONFIG = {
   laneCount: 4,
@@ -448,6 +448,12 @@ export class RoadManager {
     this.roadTexture = createAsphaltTexture(environmentId);
     this.roadTexture.anisotropy = maxAnisotropy;
     this.sharedTextures.push(this.roadTexture);
+    this.waterReflector = null;
+    this.roadReflector = null;
+    this.reflectorsQuality = 'high';
+    this._reflPos = new THREE.Vector3();
+    this._reflQuat = new THREE.Quaternion();
+    this._reflMat = new THREE.Matrix4();
 
     this.initMaterials();
     this.buildGroundAndSky();
@@ -687,6 +693,33 @@ export class RoadManager {
     ground.position.set(250, -6.2, -90);
     ground.receiveShadow = true;
     this.rootGroup.add(ground);
+
+    // Real-time Ocean Bay Planar Reflector on Coastal & Suspension Bridge maps
+    if (isWater) {
+      this.waterReflector = createPlanarReflector({
+        geometry: new THREE.PlaneGeometry(1800, 1800),
+        color: isEvening ? '#94a3b8' : '#7dd3fc',
+        textureSize: 384,
+        opacity: isEvening ? 0.5 : 0.4,
+        clipBias: 0.004,
+      });
+      this.waterReflector.rotation.x = -Math.PI / 2;
+      this.waterReflector.position.set(250, -6.16, -90);
+      this.rootGroup.add(this.waterReflector);
+    }
+
+    // Dynamic Local Wet-Road Planar Reflector Strip gliding smoothly ahead of the player car
+    this.roadReflector = createPlanarReflector({
+      geometry: new THREE.PlaneGeometry(12.8, 34),
+      color: isEvening ? '#cbd5e1' : '#bae6fd',
+      textureSize: 384,
+      opacity: isEvening ? 0.34 : 0.16,
+      edgeFade: true,
+      clipBias: 0.003,
+    });
+    this.roadReflector.rotation.x = -Math.PI / 2;
+    this.roadReflector.position.set(0, 0.04, 80);
+    this.rootGroup.add(this.roadReflector);
 
     if (this.environmentId === 'coastal' || this.environmentId === 'mountain' || this.environmentId === 'countryside') {
       const patchMat = this.trackMat(
@@ -1480,7 +1513,17 @@ export class RoadManager {
     this.rootGroup.add(arch);
   }
 
-  update(dt = 0.016) {
+  setReflectorsQuality(quality = 'high') {
+    this.reflectorsQuality = quality;
+    if (this.waterReflector) {
+      this.waterReflector.visible = quality !== 'low';
+    }
+    if (this.roadReflector) {
+      this.roadReflector.visible = quality === 'high';
+    }
+  }
+
+  update(dt = 0.016, playerCar = null) {
     if (this.cloudGroup) {
       this.cloudGroup.rotation.y += dt * 0.008;
     }
@@ -1497,9 +1540,48 @@ export class RoadManager {
       const on = Math.floor(this.beaconPulseTime * 2.2) % 2 === 0;
       this.beaconMat.color.setHex(on ? 0xff2a2a : 0x7f1d1d);
     }
+
+    if (this.roadReflector && playerCar && this.reflectorsQuality === 'high') {
+      const segId = playerCar.segmentId || 'main';
+      const aheadS = this.track.wrapS((playerCar.trackS || 0) + 17, segId);
+      const fr = this.track.sampleAt(aheadS, null, segId);
+      const frBack = this.track.sampleAt(this.track.wrapS(aheadS - 12, segId), null, segId);
+      const frFwd = this.track.sampleAt(this.track.wrapS(aheadS + 12, segId), null, segId);
+      const gap = segId === 'main' && this.track.getGapAt(aheadS, 'main');
+
+      const slopeCurveDiff = Math.abs(frFwd.forward.y - frBack.forward.y);
+      const peakCurv = Math.max(Math.abs(fr.curvature), Math.abs(frFwd.curvature));
+      const flatFactor =
+        THREE.MathUtils.clamp(1 - slopeCurveDiff / 0.07, 0, 1) *
+        THREE.MathUtils.clamp(1 - peakCurv / 0.014, 0, 1);
+
+      if (gap || flatFactor < 0.05) {
+        this.roadReflector.visible = false;
+      } else {
+        this.roadReflector.visible = true;
+        this._reflPos.copy(fr.center).addScaledVector(fr.up, 0.045);
+        this.roadReflector.position.copy(this._reflPos);
+        // Local +Z MUST equal fr.up so Three.js Reflector virtual camera reflects across the road plane
+        this._reflMat.makeBasis(fr.right, fr.forward.clone().negate(), fr.up);
+        this._reflQuat.setFromRotationMatrix(this._reflMat);
+        this.roadReflector.quaternion.copy(this._reflQuat);
+        const baseOp = this.timeOfDay === 'evening' ? 0.34 : 0.16;
+        this.roadReflector.material.uniforms.uOpacity.value = baseOp * flatFactor;
+      }
+    }
   }
 
   dispose() {
+    if (this.waterReflector) {
+      this.waterReflector.geometry.dispose();
+      this.waterReflector.dispose();
+      this.waterReflector = null;
+    }
+    if (this.roadReflector) {
+      this.roadReflector.geometry.dispose();
+      this.roadReflector.dispose();
+      this.roadReflector = null;
+    }
     this.scene.remove(this.rootGroup);
     for (const geo of this.sharedGeometries) geo.dispose();
     for (const mat of this.sharedMaterials) mat.dispose();
