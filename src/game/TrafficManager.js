@@ -17,6 +17,61 @@ const LANE_NORM_OFFSETS = [-0.70, -0.24, 0.24, 0.70];
  * Pooled 3D AI Traffic Manager driving along curved 3D TrackSystem splines
  * (cars, taxis, vans, buses, heavy trucks, and police cruisers).
  */
+function createTrafficChassisGeo(length, width, noseH, beltH, tailH, wheelR) {
+  const halfL = length * 0.5;
+  const wheelZ = length * 0.31;
+  const archR = wheelR + 0.08;
+  const baseY = wheelR * 0.62;
+  const shape = new THREE.Shape();
+  shape.moveTo(-halfL + 0.08, baseY + 0.05);
+  shape.lineTo(-halfL, baseY + 0.16);
+  shape.quadraticCurveTo(-halfL + 0.08, noseH, -halfL + 0.6, beltH - 0.04);
+  shape.lineTo(halfL - 0.35, beltH);
+  shape.lineTo(halfL, tailH);
+  shape.lineTo(halfL - 0.08, baseY + 0.14);
+  shape.lineTo(wheelZ + archR, baseY);
+  shape.absarc(wheelZ, wheelR * 0.92, archR, 0, Math.PI, false);
+  shape.lineTo(-wheelZ + archR, baseY);
+  shape.absarc(-wheelZ, wheelR * 0.92, archR, 0, Math.PI, false);
+  shape.lineTo(-halfL + 0.08, baseY + 0.05);
+
+  const extW = width - 0.14;
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: extW,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.05,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  geo.rotateY(Math.PI / 2);
+  geo.translate(-extW * 0.5, 0, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createTrafficCabinGeo(fZ, rZ, beltH, topH, width) {
+  const len = rZ - fZ;
+  const shape = new THREE.Shape();
+  shape.moveTo(fZ, beltH);
+  shape.lineTo(fZ + len * 0.28, topH);
+  shape.lineTo(rZ - len * 0.24, topH);
+  shape.lineTo(rZ, beltH);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: width,
+    bevelEnabled: true,
+    bevelThickness: 0.05,
+    bevelSize: 0.04,
+    bevelSegments: 2,
+  });
+  geo.rotateY(Math.PI / 2);
+  geo.translate(-width * 0.5, 0, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export class TrafficManager {
   constructor(scene) {
     this.scene = scene;
@@ -56,79 +111,151 @@ export class TrafficManager {
     });
 
     if (type === 'bus') {
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.25, 8.4), bodyMat);
-      hull.position.y = 1.45;
+      const busShape = new THREE.Shape();
+      busShape.moveTo(-4.15, 0.42);
+      busShape.lineTo(-4.2, 1.35);
+      busShape.quadraticCurveTo(-4.15, 2.55, -3.75, 2.75);
+      busShape.lineTo(3.95, 2.75);
+      busShape.lineTo(4.18, 2.55);
+      busShape.lineTo(4.18, 0.45);
+      busShape.closePath();
+      const busGeo = new THREE.ExtrudeGeometry(busShape, {
+        depth: 2.18,
+        bevelEnabled: true,
+        bevelThickness: 0.06,
+        bevelSize: 0.06,
+        bevelSegments: 2,
+      });
+      busGeo.rotateY(Math.PI / 2);
+      busGeo.translate(-1.09, 0, 0);
+      const hull = new THREE.Mesh(busGeo, bodyMat);
       hull.castShadow = true;
       group.add(hull);
 
-      const windowBand = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.72, 7.6), this.glassMat);
-      windowBand.position.y = 1.95;
+      const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.95, 0.14), this.glassMat);
+      frontGlass.position.set(0, 1.9, -4.16);
+      frontGlass.rotation.x = 0.14;
+      group.add(frontGlass);
+
+      const windowBand = new THREE.Mesh(new THREE.BoxGeometry(2.33, 0.72, 7.2), this.glassMat);
+      windowBand.position.set(0, 1.96, 0.1);
       group.add(windowBand);
 
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.33, 0.16, 8.42), this.trimMat);
-      stripe.position.y = 1.3;
+      for (const acZ of [-1.4, 1.6]) {
+        const acPod = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.22, 1.45), this.trimMat);
+        acPod.position.set(0, 2.9, acZ);
+        group.add(acPod);
+      }
+
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.33, 0.14, 8.2), this.trimMat);
+      stripe.position.y = 1.28;
       group.add(stripe);
     } else if (type === 'truck') {
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.9, 2.2), bodyMat);
-      cab.position.set(0, 1.25, -2.55);
+      const cabShape = new THREE.Shape();
+      cabShape.moveTo(-3.8, 0.42);
+      cabShape.lineTo(-3.82, 1.15);
+      cabShape.lineTo(-3.55, 1.45);
+      cabShape.lineTo(-3.2, 2.28);
+      cabShape.lineTo(-1.65, 2.38);
+      cabShape.lineTo(-1.65, 0.42);
+      cabShape.closePath();
+      const cabGeo = new THREE.ExtrudeGeometry(cabShape, {
+        depth: 2.02,
+        bevelEnabled: true,
+        bevelThickness: 0.06,
+        bevelSize: 0.05,
+        bevelSegments: 2,
+      });
+      cabGeo.rotateY(Math.PI / 2);
+      cabGeo.translate(-1.01, 0, 0);
+      const cab = new THREE.Mesh(cabGeo, bodyMat);
       cab.castShadow = true;
       group.add(cab);
 
-      const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.72, 0.12), this.glassMat);
-      windshield.position.set(0, 1.6, -3.62);
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.68, 0.14), this.glassMat);
+      windshield.position.set(0, 1.8, -3.4);
+      windshield.rotation.x = 0.25;
       group.add(windshield);
 
-      const cargoMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.6 });
-      const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.55, 5.2), cargoMat);
-      cargo.position.set(0, 1.68, 1.2);
+      for (const sx of [-1.02, 1.02]) {
+        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.0, 8), this.rimMat);
+        stack.position.set(sx, 1.85, -1.72);
+        group.add(stack);
+      }
+
+      const cargoMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.58 });
+      const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.28, 2.48, 5.2), cargoMat);
+      cargo.position.set(0, 1.68, 1.18);
       cargo.castShadow = true;
       group.add(cargo);
+
+      const railUnder = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.26, 4.9), this.trimMat);
+      railUnder.position.set(0, 0.45, 1.1);
+      group.add(railUnder);
     } else if (type === 'van') {
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.94, 1.35, 4.5), bodyMat);
-      hull.position.y = 0.95;
+      const hull = new THREE.Mesh(
+        createTrafficChassisGeo(spec.length, spec.width, 0.92, 1.28, 1.26, 0.36),
+        bodyMat
+      );
       hull.castShadow = true;
       group.add(hull);
 
-      const windows = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.52, 3.3), this.glassMat);
-      windows.position.set(0, 1.28, -0.35);
-      group.add(windows);
+      const cabin = new THREE.Mesh(
+        createTrafficCabinGeo(-1.25, 1.95, 1.24, 1.82, 1.56),
+        this.glassMat
+      );
+      group.add(cabin);
+
+      const vanRoof = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.08, 2.3), bodyMat);
+      vanRoof.position.set(0, 1.85, 0.35);
+      group.add(vanRoof);
     } else {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.56, 4.15), bodyMat);
-      base.position.y = 0.54;
-      base.castShadow = true;
-      group.add(base);
+      const hull = new THREE.Mesh(
+        createTrafficChassisGeo(spec.length, spec.width, 0.68, 0.88, 0.92, 0.34),
+        bodyMat
+      );
+      hull.castShadow = true;
+      group.add(hull);
+
+      const cabin = new THREE.Mesh(
+        createTrafficCabinGeo(-0.98, 1.15, 0.84, 1.32, 1.36),
+        this.glassMat
+      );
+      cabin.castShadow = true;
+      group.add(cabin);
 
       const cabinColorMat =
         type === 'police'
           ? new THREE.MeshStandardMaterial({ color: '#f8fafc', metalness: 0.5, roughness: 0.3 })
           : bodyMat;
 
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.44, 1.9), cabinColorMat);
-      roof.position.set(0, 1.02, 0.1);
-      roof.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.06, 1.05), cabinColorMat);
+      roof.position.set(0, 1.34, 0.08);
       group.add(roof);
 
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.36, 1.94), this.glassMat);
-      glass.position.set(0, 0.98, 0.1);
-      group.add(glass);
+      for (const side of [-1, 1]) {
+        const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.12), this.trimMat);
+        mirror.position.set(side * 0.92, 0.92, -0.58);
+        group.add(mirror);
+      }
 
       if (type === 'taxi') {
         const sign = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.18, 0.26), this.taxiSignMat);
-        sign.position.set(0, 1.32, -0.1);
+        sign.position.set(0, 1.44, -0.02);
         group.add(sign);
       }
 
       if (type === 'police') {
         const barBase = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.1, 0.24), this.trimMat);
-        barBase.position.set(0, 1.28, 0.05);
+        barBase.position.set(0, 1.4, 0.05);
         group.add(barBase);
 
         const redBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.22), this.policeRedMat);
-        redBeacon.position.set(-0.24, 1.33, 0.05);
+        redBeacon.position.set(-0.24, 1.45, 0.05);
         group.add(redBeacon);
 
         const blueBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.22), this.policeBlueMat);
-        blueBeacon.position.set(0.24, 1.33, 0.05);
+        blueBeacon.position.set(0.24, 1.45, 0.05);
         group.add(blueBeacon);
       }
     }

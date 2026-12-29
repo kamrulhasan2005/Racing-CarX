@@ -800,14 +800,31 @@ export class RoadManager {
         );
         sectorGroup.add(new THREE.Mesh(shoulderGeo, this.shoulderMat));
 
+        // 3D Stepped Concrete Jersey Barrier + Steel Upper Guardrail Cap
+        const jerseySlopeGeo = this.trackGeo(
+          buildStripGeometry(
+            chunkRings,
+            (r) => {
+              const botPt = r.center.clone().addScaledVector(r.right, side * (r.halfWidth + 0.56)).addScaledVector(r.up, -0.05);
+              const midPt = r.center.clone().addScaledVector(r.right, side * (r.halfWidth + 0.78)).addScaledVector(r.up, 0.42);
+              const inward = r.right.clone().multiplyScalar(-side).addScaledVector(r.up, 0.45).normalize();
+              return side < 0 ? { left: midPt, right: botPt, up: inward } : { left: botPt, right: midPt, up: inward };
+            },
+            1,
+            0.18,
+            skipSideQuad
+          )
+        );
+        sectorGroup.add(new THREE.Mesh(jerseySlopeGeo, this.concreteMat));
+
         const railGeo = this.trackGeo(
           buildStripGeometry(
             chunkRings,
             (r) => {
-              const edgeDist = side * (r.halfWidth + 0.85);
+              const edgeDist = side * (r.halfWidth + 0.8);
               const base = r.center.clone().addScaledVector(r.right, edgeDist);
-              const bot = base.clone().addScaledVector(r.up, -0.75);
-              const top = base.clone().addScaledVector(r.up, 0.78);
+              const bot = base.clone().addScaledVector(r.up, 0.36);
+              const top = base.clone().addScaledVector(r.up, 0.92);
               const inward = r.right.clone().multiplyScalar(-side);
               return side < 0
                 ? { left: top, right: bot, up: inward }
@@ -819,6 +836,23 @@ export class RoadManager {
           )
         );
         sectorGroup.add(new THREE.Mesh(railGeo, this.railMat));
+
+        const copingCapGeo = this.trackGeo(
+          buildStripGeometry(
+            chunkRings,
+            (r) => {
+              const inner = side * (r.halfWidth + 0.78);
+              const outer = side * (r.halfWidth + 1.12);
+              const p1 = r.center.clone().addScaledVector(r.right, inner).addScaledVector(r.up, 0.92);
+              const p2 = r.center.clone().addScaledVector(r.right, outer).addScaledVector(r.up, 0.92);
+              return side < 0 ? { left: p2, right: p1, up: r.up } : { left: p1, right: p2, up: r.up };
+            },
+            1,
+            0.15,
+            skipSideQuad
+          )
+        );
+        sectorGroup.add(new THREE.Mesh(copingCapGeo, this.concreteMat));
       }
 
       this.rootGroup.add(sectorGroup);
@@ -962,38 +996,51 @@ export class RoadManager {
             wall.position.set(side * (frame.halfWidth + 1.4), wallH / 2 - 0.1, 0);
             propGroup.add(wall);
           }
+          // Curved arched inner tunnel vault + flat drivable upper bridge roof deck
+          const archRadius = frame.halfWidth + 0.7;
+          const archVaultGeo = this.trackGeo(
+            new THREE.CylinderGeometry(archRadius, archRadius, stepM + 1.5, 14, 1, true, 0, Math.PI)
+          );
+          archVaultGeo.rotateX(Math.PI / 2);
+          archVaultGeo.rotateZ(Math.PI / 2);
+          const archVault = new THREE.Mesh(archVaultGeo, this.tunnelWallMat);
+          archVault.scale.set(1, 0.42, 1);
+          archVault.position.set(0, 3.0, 0);
+          propGroup.add(archVault);
+
           const roof = new THREE.Mesh(
-            this.trackGeo(new THREE.BoxGeometry(spanW, 1.4, stepM + 1.5)),
+            this.trackGeo(new THREE.BoxGeometry(spanW, 1.0, stepM + 1.5)),
             this.tunnelWallMat
           );
-          roof.position.set(0, TUNNEL_ROOF_Y - 0.7, 0);
+          roof.position.set(0, TUNNEL_ROOF_Y - 0.5, 0);
           propGroup.add(roof);
 
-          // Tunnel arch rib + safety curb + glowing overhead LED bars
+          // Concrete tunnel structural arch ribs
           const archRib = new THREE.Mesh(
-            this.trackGeo(new THREE.BoxGeometry(spanW + 0.5, 0.45, 0.8)),
+            this.trackGeo(new THREE.TorusGeometry(archRadius, 0.36, 6, 14, Math.PI)),
             this.concreteMat
           );
-          archRib.position.set(0, wallH - 0.1, -stepM * 0.45);
+          archRib.scale.set(1, 0.44, 1);
+          archRib.position.set(0, 3.05, -stepM * 0.45);
           propGroup.add(archRib);
 
           // Low parapet edge curbs along top of drivable tunnel roof
           for (const side of [-1, 1]) {
             const topCurb = new THREE.Mesh(
-              this.trackGeo(new THREE.BoxGeometry(0.45, 0.35, stepM + 1.5)),
+              this.trackGeo(new THREE.BoxGeometry(0.45, 0.38, stepM + 1.5)),
               this.railMat
             );
-            topCurb.position.set(side * (frame.halfWidth + 0.8), TUNNEL_ROOF_Y + 0.18, 0);
+            topCurb.position.set(side * (frame.halfWidth + 0.8), TUNNEL_ROOF_Y + 0.19, 0);
             propGroup.add(topCurb);
           }
 
           const strip = new THREE.Mesh(tunnelStripGeo, this.lampMat);
-          strip.position.set(0, wallH - 0.45, 0);
+          strip.position.set(0, wallH - 0.55, 0);
           propGroup.add(strip);
         } else if (!inForkMouth && frame.zone === 'bridge') {
           for (const side of [-1, 1]) {
             const guide = new THREE.Mesh(guideMarkerGeo, amberGuideMat);
-            guide.position.set(side * (frame.halfWidth + 0.35), 0.72, 0);
+            guide.position.set(side * (frame.halfWidth + 0.35), 0.96, 0);
             propGroup.add(guide);
           }
           if (i % 3 === 0) {
@@ -1005,43 +1052,55 @@ export class RoadManager {
             ) {
               const spanB = frame.halfWidth * 2 + 2.8;
               const topBeam = new THREE.Mesh(
-                this.trackGeo(new THREE.BoxGeometry(spanB, 1.1, 1.8)),
+                this.trackGeo(new THREE.BoxGeometry(spanB * 0.86, 1.15, 1.85)),
                 this.steelMat
               );
-              topBeam.position.set(0, 19.5, 0);
+              topBeam.position.set(0, 20.4, 0);
               propGroup.add(topBeam);
 
               const midBeam = new THREE.Mesh(
-                this.trackGeo(new THREE.BoxGeometry(spanB, 0.8, 1.4)),
+                this.trackGeo(new THREE.BoxGeometry(spanB * 0.94, 0.85, 1.5)),
                 this.steelMat
               );
-              midBeam.position.set(0, 11.2, 0);
+              midBeam.position.set(0, 11.4, 0);
               propGroup.add(midBeam);
 
-              const cableLen = 24;
-              const cableGeo = this.trackGeo(new THREE.CylinderGeometry(0.06, 0.06, cableLen, 5));
+              const lowerCableGeo = this.trackGeo(new THREE.CylinderGeometry(0.055, 0.055, 18, 5));
+              const upperCableGeo = this.trackGeo(new THREE.CylinderGeometry(0.06, 0.06, 28, 5));
+              const pedestalGeo = this.trackGeo(new THREE.BoxGeometry(2.2, 2.2, 2.6));
               for (const side of [-1, 1]) {
+                // Concrete pylon pedestal + tapered inward-leaning A-frame steel pylon
+                const pedestal = new THREE.Mesh(pedestalGeo, this.concreteMat);
+                pedestal.position.set(side * (frame.halfWidth + 1.45), 0.2, 0);
+                propGroup.add(pedestal);
+
                 const tower = new THREE.Mesh(
-                  this.trackGeo(new THREE.BoxGeometry(1.05, 21.5, 1.45)),
+                  this.trackGeo(new THREE.CylinderGeometry(0.55, 0.95, 22.0, 6)),
                   this.steelMat
                 );
-                tower.position.set(side * (frame.halfWidth + 1.35), 10.2, 0);
+                tower.position.set(side * (frame.halfWidth + 1.2), 10.6, 0);
+                tower.rotation.z = side * 0.045;
                 propGroup.add(tower);
 
                 // Aviation warning beacon atop bridge tower
                 const beacon = new THREE.Mesh(
-                  this.trackGeo(new THREE.SphereGeometry(0.35, 8, 6)),
+                  this.trackGeo(new THREE.SphereGeometry(0.36, 8, 6)),
                   this.beaconMat
                 );
-                beacon.position.set(side * (frame.halfWidth + 1.35), 21.2, 0);
+                beacon.position.set(side * (frame.halfWidth + 0.72), 21.8, 0);
                 propGroup.add(beacon);
 
-                // Diagonal fanned steel suspension cables forward & aft
+                // Multi-tier fanned steel suspension stay cables forward & aft
                 for (const dirSign of [-1, 1]) {
-                  const cable = new THREE.Mesh(cableGeo, this.cableMat);
-                  cable.position.set(side * (frame.halfWidth + 0.95), 9.6, dirSign * 9.5);
-                  cable.rotation.x = dirSign * 0.72;
-                  propGroup.add(cable);
+                  const c1 = new THREE.Mesh(lowerCableGeo, this.cableMat);
+                  c1.position.set(side * (frame.halfWidth + 0.92), 6.2, dirSign * 6.5);
+                  c1.rotation.x = dirSign * 0.65;
+                  propGroup.add(c1);
+
+                  const c2 = new THREE.Mesh(upperCableGeo, this.cableMat);
+                  c2.position.set(side * (frame.halfWidth + 0.85), 10.4, dirSign * 11.2);
+                  c2.rotation.x = dirSign * 0.78;
+                  propGroup.add(c2);
                 }
               }
             }
@@ -1128,29 +1187,46 @@ export class RoadManager {
     if (this.isNearAnyRoadXZ(wx, wz, 17)) return;
 
     if (env === 'city' || env === 'coastal') {
-      const h = 22 + ((idx * 17) % 34);
+      const h = 24 + ((idx * 17) % 36);
       const w = 11 + (idx % 3) * 2.5;
       const d = 12 + (idx % 2) * 3;
+      const baseY = -6.0 - frame.center.y;
+
+      // Stepped architectural skyscraper: wide podium + main shaft + setback penthouse + spires
+      const podium = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(w * 1.24, 7.5, d * 1.24)),
+        this.concreteMat
+      );
+      podium.position.set(side * distOut, baseY + 3.5, 0);
+      group.add(podium);
+
       const bldg = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(w, h, d)),
+        this.trackGeo(new THREE.BoxGeometry(w, h * 0.74, d)),
         idx % 2 === 0 ? this.buildingMatA : this.buildingMatB
       );
-      bldg.position.set(side * distOut, h * 0.46 - 6.0 - frame.center.y, 0);
+      bldg.position.set(side * distOut, baseY + 7.0 + h * 0.37, 0);
       group.add(bldg);
+
+      const upperTier = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(w * 0.74, h * 0.24, d * 0.74)),
+        idx % 2 === 0 ? this.buildingMatB : this.buildingMatA
+      );
+      upperTier.position.set(side * distOut, baseY + 7.0 + h * 0.84, 0);
+      group.add(upperTier);
 
       // Rooftop mechanical crown & aviation spire
       const crown = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(w * 0.65, 2.2, d * 0.65)),
+        this.trackGeo(new THREE.BoxGeometry(w * 0.45, 2.2, d * 0.45)),
         this.concreteMat
       );
-      crown.position.set(side * distOut, h * 0.96 - 5.2 - frame.center.y, 0);
+      crown.position.set(side * distOut, baseY + 7.0 + h * 0.98, 0);
       group.add(crown);
-      if (idx % 3 === 0) {
+      if (idx % 2 === 0) {
         const spire = new THREE.Mesh(
-          this.trackGeo(new THREE.CylinderGeometry(0.08, 0.16, 6.5, 6)),
+          this.trackGeo(new THREE.CylinderGeometry(0.08, 0.2, 7.5, 6)),
           this.steelMat
         );
-        spire.position.set(side * distOut, h * 0.96 - 1.2 - frame.center.y, 0);
+        spire.position.set(side * distOut, baseY + 11.2 + h * 0.98, 0);
         group.add(spire);
       }
 
@@ -1159,36 +1235,45 @@ export class RoadManager {
         const pwx = frame.center.x + frame.right.x * (-side * palmDist);
         const pwz = frame.center.z + frame.right.z * (-side * palmDist);
         if (!this.isNearAnyRoadXZ(pwx, pwz, 10)) {
+          // Segmented slightly leaning palm trunk + 7-frond curved canopy
           const trunk = new THREE.Mesh(
-            this.trackGeo(new THREE.CylinderGeometry(0.16, 0.28, 6.0, 6)),
+            this.trackGeo(new THREE.CylinderGeometry(0.14, 0.3, 6.2, 7)),
             this.treeTrunkMat
           );
-          trunk.position.set(-side * palmDist, 2.9, 0);
+          trunk.position.set(-side * palmDist, 2.95, 0);
+          trunk.rotation.z = -side * 0.08;
           group.add(trunk);
-          const frondGeo = this.trackGeo(new THREE.ConeGeometry(0.85, 3.0, 4));
-          for (let f = 0; f < 5; f += 1) {
-            const ang = (f / 5) * Math.PI * 2;
+          const crownX = -side * palmDist + side * 0.25;
+          const frondGeo = this.trackGeo(new THREE.ConeGeometry(0.78, 3.2, 4));
+          for (let f = 0; f < 7; f += 1) {
+            const ang = (f / 7) * Math.PI * 2;
             const frond = new THREE.Mesh(frondGeo, this.palmLeafMat);
-            frond.position.set(-side * palmDist + Math.cos(ang) * 1.1, 5.8, Math.sin(ang) * 1.1);
-            frond.rotation.z = -Math.cos(ang) * 1.15;
-            frond.rotation.x = Math.sin(ang) * 1.15;
+            frond.position.set(crownX + Math.cos(ang) * 1.15, 5.9, Math.sin(ang) * 1.15);
+            frond.rotation.z = -Math.cos(ang) * 1.18;
+            frond.rotation.x = Math.sin(ang) * 1.18;
             group.add(frond);
           }
         }
       }
     } else if (env === 'mountain') {
-      const h = 24 + ((idx * 13) % 28);
+      const h = 25 + ((idx * 13) % 28);
       const peak = new THREE.Mesh(
-        this.trackGeo(new THREE.ConeGeometry(14, h, 6)),
+        this.trackGeo(new THREE.ConeGeometry(14.5, h, 7)),
         this.rockMat
       );
       peak.position.set(side * distOut, h * 0.42 - 6.0 - frame.center.y, 0);
       group.add(peak);
+      const subPeak = new THREE.Mesh(
+        this.trackGeo(new THREE.ConeGeometry(9.5, h * 0.72, 6)),
+        this.rockMat
+      );
+      subPeak.position.set(side * (distOut + 5.5), h * 0.3 - 6.0 - frame.center.y, 5.5);
+      group.add(subPeak);
       const snowCap = new THREE.Mesh(
-        this.trackGeo(new THREE.ConeGeometry(5.6, h * 0.36, 6)),
+        this.trackGeo(new THREE.ConeGeometry(5.6, h * 0.36, 7)),
         this.snowMat
       );
-      snowCap.position.set(side * distOut, h * 0.72 - 6.0 - frame.center.y, 0);
+      snowCap.position.set(side * distOut, h * 0.73 - 6.0 - frame.center.y, 0);
       group.add(snowCap);
     } else if (env === 'countryside') {
       if (idx % 7 === 0) {
