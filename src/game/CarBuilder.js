@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getCarPBRTextures } from './pbrTextures';
 
 const SHAPE_DIMENSIONS = {
   sport: { width: 1.96, height: 0.48, length: 4.35, cabinH: 0.44, cabinL: 1.95, cabinZ: 0.14, wheelR: 0.36 },
@@ -168,41 +169,76 @@ export function buildCarModel(carSpec, customization = {}) {
   chassisGroup.position.y = -bodyPivotY;
   bodyGroup.add(chassisGroup);
 
-  const paintMat = new THREE.MeshStandardMaterial({
+  const pbr = getCarPBRTextures();
+  const paintMat = new THREE.MeshPhysicalMaterial({
     color: paintHex,
-    metalness: 0.82,
-    roughness: 0.16,
+    metalness: 0.78,
+    roughness: 0.9,
+    roughnessMap: pbr.paintRoughnessMap,
+    normalMap: pbr.paintNormalMap,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.45,
   });
-  const carbonMat = new THREE.MeshStandardMaterial({
-    color: '#0f172a',
-    metalness: 0.55,
-    roughness: 0.34,
+  const carbonMat = new THREE.MeshPhysicalMaterial({
+    color: '#ffffff',
+    map: pbr.carbonMap,
+    normalMap: pbr.carbonNormalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: pbr.carbonRoughnessMap,
+    metalness: 0.35,
+    roughness: 0.95,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.22,
   });
-  const glassMat = new THREE.MeshStandardMaterial({
+  const glassMat = new THREE.MeshPhysicalMaterial({
     color: windowTint > 0.94 ? '#020617' : windowTint > 0.8 ? '#0f172a' : '#334155',
-    metalness: 0.94,
+    metalness: 0.92,
     roughness: 0.06,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
     transparent: windowTint < 0.95,
     opacity: windowTint,
   });
   const chromeMat = new THREE.MeshStandardMaterial({
     color: '#e2e8f0',
+    normalMap: pbr.metalNormalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: pbr.metalRoughnessMap,
     metalness: 0.92,
-    roughness: 0.14,
+    roughness: 0.95,
+    envMapIntensity: 1.5,
   });
   const rimMat = new THREE.MeshStandardMaterial({
     color: rimHex,
+    normalMap: pbr.metalNormalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: pbr.metalRoughnessMap,
     metalness: 0.88,
-    roughness: 0.18,
+    roughness: 0.95,
+    envMapIntensity: 1.45,
   });
   const spokeAccentMat = new THREE.MeshStandardMaterial({
     color: '#0f172a',
     metalness: 0.6,
     roughness: 0.35,
   });
-  const rotorMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.8, roughness: 0.35 });
-  const caliperMat = new THREE.MeshStandardMaterial({ color: '#dc2626', metalness: 0.4, roughness: 0.35 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.82 });
+  const rotorMat = new THREE.MeshStandardMaterial({
+    color: '#94a3b8',
+    normalMap: pbr.metalNormalMap,
+    roughnessMap: pbr.metalRoughnessMap,
+    metalness: 0.82,
+    roughness: 0.95,
+  });
+  const caliperMat = new THREE.MeshStandardMaterial({ color: '#dc2626', metalness: 0.4, roughness: 0.32 });
+  const tireMat = new THREE.MeshStandardMaterial({
+    color: '#18181b',
+    normalMap: pbr.tireNormalMap,
+    normalScale: new THREE.Vector2(0.8, 0.8),
+    roughnessMap: pbr.tireRoughnessMap,
+    roughness: 0.98,
+  });
   const headLightMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
   const tailLightMat = new THREE.MeshBasicMaterial({ color: '#991b1b' });
   const flameMat = new THREE.MeshBasicMaterial({

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildCarModel } from './CarBuilder';
+import { getCarPBRTextures, getWorldPBRTextures } from './pbrTextures';
 
 /**
  * Interactive 3D Showroom turntable stage with silky-smooth inertial orbit camera.
@@ -28,11 +29,18 @@ export class GarageStage {
   }
 
   buildShowroom() {
+    const wpbr = getWorldPBRTextures();
+    const cpbr = getCarPBRTextures();
     const floorGeo = new THREE.CylinderGeometry(18, 18, 0.2, 48);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: '#0b1220',
-      metalness: 0.45,
-      roughness: 0.35,
+      color: '#ffffff',
+      map: wpbr.showroomFloorMap,
+      normalMap: wpbr.showroomNormalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: wpbr.showroomRoughnessMap,
+      metalness: 0.65,
+      roughness: 0.9,
+      envMapIntensity: 1.25,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.position.y = -0.1;
@@ -41,9 +49,12 @@ export class GarageStage {
 
     const plinthGeo = new THREE.CylinderGeometry(2.85, 3.05, 0.14, 48);
     const plinthMat = new THREE.MeshStandardMaterial({
-      color: '#1e293b',
-      metalness: 0.75,
-      roughness: 0.25,
+      color: '#334155',
+      normalMap: cpbr.metalNormalMap,
+      roughnessMap: cpbr.metalRoughnessMap,
+      metalness: 0.85,
+      roughness: 0.85,
+      envMapIntensity: 1.35,
     });
     const plinth = new THREE.Mesh(plinthGeo, plinthMat);
     plinth.position.y = 0.04;

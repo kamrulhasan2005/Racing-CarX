@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getCarPBRTextures } from './pbrTextures';
 
 const CAR_COLORS = ['#2563eb', '#e2e8f0', '#f97316', '#10b981', '#8b5cf6', '#475569'];
 
@@ -86,16 +87,35 @@ export class TrafficManager {
   }
 
   initSharedMaterials() {
-    this.tireMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.85 });
-    this.rimMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.88, roughness: 0.2 });
-    this.glassMat = new THREE.MeshStandardMaterial({
+    const cpbr = getCarPBRTextures();
+    this.tireMat = new THREE.MeshStandardMaterial({
+      color: '#18181b',
+      normalMap: cpbr.tireNormalMap,
+      roughnessMap: cpbr.tireRoughnessMap,
+      roughness: 0.95,
+    });
+    this.rimMat = new THREE.MeshStandardMaterial({
+      color: '#cbd5e1',
+      normalMap: cpbr.metalNormalMap,
+      roughnessMap: cpbr.metalRoughnessMap,
+      metalness: 0.88,
+      roughness: 0.9,
+    });
+    this.glassMat = new THREE.MeshPhysicalMaterial({
       color: '#0f172a',
-      metalness: 0.85,
-      roughness: 0.15,
+      metalness: 0.9,
+      roughness: 0.1,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
     });
     this.tailLightMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
     this.headLightMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
-    this.trimMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 });
+    this.trimMat = new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      normalMap: cpbr.carbonNormalMap,
+      roughnessMap: cpbr.carbonRoughnessMap,
+      roughness: 0.85,
+    });
     this.taxiSignMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
     this.policeRedMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
     this.policeBlueMat = new THREE.MeshBasicMaterial({ color: '#3b82f6' });
@@ -104,10 +124,15 @@ export class TrafficManager {
   buildVehicleMesh(type, colorHex) {
     const group = new THREE.Group();
     const spec = VEHICLE_SPECS[type];
-    const bodyMat = new THREE.MeshStandardMaterial({
+    const cpbr = getCarPBRTextures();
+    const bodyMat = new THREE.MeshPhysicalMaterial({
       color: colorHex,
-      metalness: type === 'bus' || type === 'truck' ? 0.25 : 0.65,
-      roughness: type === 'bus' || type === 'truck' ? 0.55 : 0.25,
+      normalMap: cpbr.paintNormalMap,
+      normalScale: new THREE.Vector2(0.14, 0.14),
+      metalness: type === 'bus' || type === 'truck' ? 0.3 : 0.7,
+      roughness: type === 'bus' || type === 'truck' ? 0.45 : 0.22,
+      clearcoat: type === 'bus' || type === 'truck' ? 0.45 : 0.92,
+      clearcoatRoughness: 0.12,
     });
 
     if (type === 'bus') {

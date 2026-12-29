@@ -1,4 +1,4 @@
 {
-  "version": "2.8.1",
-  "build": "detailed-sculpted-3d-geometry"
+  "version": "2.8.2",
+  "build": "full-pbr-normal-roughness-clearcoat"
 }

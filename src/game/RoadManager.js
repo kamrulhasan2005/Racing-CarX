@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TrackSystem, TUNNEL_ROOF_Y } from './TrackSystem';
+import { getCarPBRTextures, getWorldPBRTextures } from './pbrTextures';
 
 export const ROAD_CONFIG = {
   laneCount: 4,
@@ -473,26 +474,36 @@ export class RoadManager {
 
   initMaterials() {
     const isEvening = this.timeOfDay === 'evening';
-    const asphaltBump = this.trackTex(createAsphaltBumpTexture());
+    const wpbr = getWorldPBRTextures();
+    const cpbr = getCarPBRTextures();
     this.roadMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: this.roadTexture,
-        bumpMap: asphaltBump,
-        bumpScale: 0.045,
-        roughness: isEvening ? 0.42 : 0.72,
-        metalness: isEvening ? 0.26 : 0.08,
+        normalMap: wpbr.asphaltNormalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: wpbr.asphaltRoughnessMap,
+        roughness: isEvening ? 0.62 : 0.92,
+        metalness: isEvening ? 0.28 : 0.08,
+        envMapIntensity: isEvening ? 1.35 : 0.95,
       })
     );
 
     const curbTex = this.trackTex(createCurbTexture());
     this.curbMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.75 })
+      new THREE.MeshStandardMaterial({
+        map: curbTex,
+        normalMap: wpbr.concreteNormalMap,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughness: 0.78,
+      })
     );
 
     this.shoulderMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: this.environmentId === 'city' ? '#334155' : '#26303d',
-        roughness: 0.88,
+        normalMap: wpbr.asphaltNormalMap,
+        normalScale: new THREE.Vector2(0.4, 0.4),
+        roughness: 0.9,
       })
     );
 
@@ -500,18 +511,35 @@ export class RoadManager {
     this.railMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: barrierTex,
+        normalMap: wpbr.barrierNormalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: wpbr.barrierRoughnessMap,
         color: this.environmentId === 'bridge' ? '#fca5a5' : '#ffffff',
-        metalness: 0.55,
-        roughness: 0.36,
+        metalness: 0.6,
+        roughness: 0.9,
       })
     );
 
     const concreteTex = this.trackTex(createConcreteTexture());
     this.concreteMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ map: concreteTex, color: '#94a3b8', roughness: 0.82, metalness: 0.12 })
+      new THREE.MeshStandardMaterial({
+        map: concreteTex,
+        normalMap: wpbr.concreteNormalMap,
+        normalScale: new THREE.Vector2(0.7, 0.7),
+        roughnessMap: wpbr.concreteRoughnessMap,
+        color: '#94a3b8',
+        roughness: 0.95,
+        metalness: 0.1,
+      })
     );
     this.poleMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.72, roughness: 0.34 })
+      new THREE.MeshStandardMaterial({
+        color: '#475569',
+        normalMap: cpbr.metalNormalMap,
+        roughnessMap: cpbr.metalRoughnessMap,
+        metalness: 0.78,
+        roughness: 0.85,
+      })
     );
     this.lampMat = this.trackMat(
       new THREE.MeshBasicMaterial({ color: isEvening ? '#fde047' : '#fef9c3' })
@@ -521,10 +549,24 @@ export class RoadManager {
     );
     const facadeTex = this.trackTex(createBuildingFacadeTexture(isEvening));
     this.buildingMatA = this.trackMat(
-      new THREE.MeshStandardMaterial({ map: facadeTex, color: '#cbd5e1', roughness: 0.45, metalness: 0.35 })
+      new THREE.MeshStandardMaterial({
+        map: facadeTex,
+        roughnessMap: wpbr.facadeRoughnessMap,
+        color: '#cbd5e1',
+        roughness: 0.95,
+        metalness: 0.58,
+        envMapIntensity: 1.35,
+      })
     );
     this.buildingMatB = this.trackMat(
-      new THREE.MeshStandardMaterial({ map: facadeTex, color: '#94a3b8', roughness: 0.4, metalness: 0.42 })
+      new THREE.MeshStandardMaterial({
+        map: facadeTex,
+        roughnessMap: wpbr.facadeRoughnessMap,
+        color: '#94a3b8',
+        roughness: 0.95,
+        metalness: 0.65,
+        envMapIntensity: 1.35,
+      })
     );
     this.windowGlowMat = this.trackMat(
       new THREE.MeshBasicMaterial({ color: isEvening ? '#fde047' : '#bae6fd' })
@@ -533,13 +575,45 @@ export class RoadManager {
     this.treeCrownMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.85 }));
     this.treeCrownDarkMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#14532d', roughness: 0.88 }));
     this.palmLeafMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.72 }));
-    this.rockMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.94, flatShading: true }));
+    this.rockMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#475569',
+        normalMap: wpbr.terrainNormalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.94,
+        flatShading: true,
+      })
+    );
     this.snowMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.82 }));
     this.barnMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.8 }));
-    this.steelMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.8, roughness: 0.26 }));
-    this.cableMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.22 }));
+    this.steelMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#e2e8f0',
+        normalMap: cpbr.metalNormalMap,
+        roughnessMap: cpbr.metalRoughnessMap,
+        metalness: 0.84,
+        roughness: 0.85,
+        envMapIntensity: 1.3,
+      })
+    );
+    this.cableMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#cbd5e1',
+        normalMap: cpbr.metalNormalMap,
+        metalness: 0.88,
+        roughness: 0.25,
+      })
+    );
     this.tunnelWallMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ map: concreteTex, color: '#334155', roughness: 0.88, side: THREE.DoubleSide })
+      new THREE.MeshStandardMaterial({
+        map: concreteTex,
+        normalMap: wpbr.concreteNormalMap,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: wpbr.concreteRoughnessMap,
+        color: '#334155',
+        roughness: 0.95,
+        side: THREE.DoubleSide,
+      })
     );
     this.waterfallMat = this.trackMat(
       new THREE.MeshBasicMaterial({ color: '#bae6fd', transparent: true, opacity: 0.85 })
@@ -590,16 +664,23 @@ export class RoadManager {
     sunHalo.lookAt(250, 0, -90);
     this.rootGroup.add(sunHalo);
 
+    const wpbr = getWorldPBRTextures();
+    const isWater = this.environmentId === 'bridge' || this.environmentId === 'coastal';
     const terrainTex = this.trackTex(createTerrainTexture(this.environmentId, isEvening));
-    this.waterTexture = (this.environmentId === 'bridge' || this.environmentId === 'coastal') ? terrainTex : null;
+    this.waterTexture = isWater ? terrainTex : null;
+    this.waterNormalTexture = isWater ? wpbr.waterNormalMap : null;
     this.beaconPulseTime = 0;
     const groundGeo = this.trackGeo(new THREE.PlaneGeometry(4600, 4600));
     groundGeo.rotateX(-Math.PI / 2);
     const groundMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: terrainTex,
-        roughness: this.environmentId === 'bridge' || this.environmentId === 'coastal' ? 0.22 : 0.92,
-        metalness: this.environmentId === 'bridge' || this.environmentId === 'coastal' ? 0.42 : 0.02,
+        normalMap: isWater ? wpbr.waterNormalMap : wpbr.terrainNormalMap,
+        normalScale: isWater ? new THREE.Vector2(0.85, 0.85) : new THREE.Vector2(0.45, 0.45),
+        roughnessMap: isWater ? wpbr.waterRoughnessMap : wpbr.terrainRoughnessMap,
+        roughness: isWater ? 0.85 : 0.98,
+        metalness: isWater ? 0.52 : 0.04,
+        envMapIntensity: isWater ? 1.55 : 0.7,
       })
     );
     const ground = new THREE.Mesh(groundGeo, groundMat);
@@ -1406,6 +1487,10 @@ export class RoadManager {
     if (this.waterTexture) {
       this.waterTexture.offset.y = (this.waterTexture.offset.y + dt * 0.055) % 1;
       this.waterTexture.offset.x = (this.waterTexture.offset.x + dt * 0.015) % 1;
+    }
+    if (this.waterNormalTexture) {
+      this.waterNormalTexture.offset.y = (this.waterNormalTexture.offset.y - dt * 0.045) % 1;
+      this.waterNormalTexture.offset.x = (this.waterNormalTexture.offset.x + dt * 0.022) % 1;
     }
     if (this.beaconMat) {
       this.beaconPulseTime += dt;
