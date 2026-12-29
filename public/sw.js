@@ -1,4 +1,4 @@
-const CACHE_NAME = 'racing-carx-v25-crispcar';
+const CACHE_NAME = 'racing-carx-v26-hardsurface';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

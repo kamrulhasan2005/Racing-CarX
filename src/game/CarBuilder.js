@@ -55,9 +55,9 @@ function createSculptedChassisGeo(dims, shapeType) {
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: extrudeW,
     bevelEnabled: true,
-    bevelThickness: 0.08,
-    bevelSize: 0.075,
-    bevelSegments: 3,
+    bevelThickness: 0.045,
+    bevelSize: 0.04,
+    bevelSegments: 1,
     curveSegments: 8,
   });
   // Extrude is along +Z; rotate so silhouette X -> car Z, silhouette Y -> car Y, extrude depth -> car X
@@ -89,9 +89,9 @@ function createSculptedCabinGeo(dims, shapeType) {
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: cabinW,
     bevelEnabled: true,
-    bevelThickness: 0.07,
-    bevelSize: 0.055,
-    bevelSegments: 3,
+    bevelThickness: 0.04,
+    bevelSize: 0.032,
+    bevelSegments: 1,
     curveSegments: 6,
   });
   geo.rotateY(Math.PI / 2);
@@ -170,33 +170,27 @@ export function buildCarModel(carSpec, customization = {}) {
   bodyGroup.add(chassisGroup);
 
   const pbr = getCarPBRTextures();
-  const paintMat = new THREE.MeshPhysicalMaterial({
+  // Pure crisp solid automotive lacquer without glaring white clearcoat streaks
+  const paintMat = new THREE.MeshStandardMaterial({
     color: paintHex,
-    metalness: 0.34,
-    roughness: 0.24,
-    clearcoat: 0.78,
-    clearcoatRoughness: 0.12,
-    envMapIntensity: 0.62,
+    metalness: 0.22,
+    roughness: 0.44,
+    envMapIntensity: 0.22,
   });
-  const carbonMat = new THREE.MeshPhysicalMaterial({
-    color: '#ffffff',
+  const carbonMat = new THREE.MeshStandardMaterial({
+    color: '#252b36',
     map: pbr.carbonMap,
     normalMap: pbr.carbonNormalMap,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughnessMap: pbr.carbonRoughnessMap,
-    metalness: 0.25,
-    roughness: 0.85,
-    clearcoat: 0.4,
-    clearcoatRoughness: 0.24,
-    envMapIntensity: 0.55,
+    normalScale: new THREE.Vector2(0.4, 0.4),
+    metalness: 0.18,
+    roughness: 0.62,
+    envMapIntensity: 0.22,
   });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: windowTint > 0.94 ? '#04070d' : windowTint > 0.8 ? '#0a101d' : '#1e293b',
-    metalness: 0.45,
-    roughness: 0.1,
-    clearcoat: 0.8,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 0.65,
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: windowTint > 0.94 ? '#05080f' : windowTint > 0.8 ? '#0a101d' : '#1e293b',
+    metalness: 0.3,
+    roughness: 0.18,
+    envMapIntensity: 0.35,
     transparent: windowTint < 0.95,
     opacity: windowTint,
   });
@@ -282,6 +276,32 @@ export function buildCarModel(carSpec, customization = {}) {
     skirt.position.set(side * (dims.width * 0.49), dims.wheelR * 0.62, 0);
     chassisGroup.add(skirt);
 
+    // Hard-surface side character crease blade & front fender extractor vent
+    const crease = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.045, dims.length * 0.38),
+      carbonMat
+    );
+    crease.position.set(side * (dims.width * 0.5), bodyY + 0.02, -0.05);
+    chassisGroup.add(crease);
+
+    const fenderVent = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.2, 0.18),
+      carbonMat
+    );
+    fenderVent.position.set(side * (dims.width * 0.49), bodyY + 0.04, -wheelZ + dims.wheelR + 0.22);
+    fenderVent.rotation.y = side * -0.18;
+    chassisGroup.add(fenderVent);
+
+    // Front corner aero canard (dive plane)
+    const canard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.035, 0.26),
+      carbonMat
+    );
+    canard.position.set(side * (dims.width * 0.51), dims.wheelR * 0.86, -dims.length / 2 + 0.28);
+    canard.rotation.z = side * 0.18;
+    canard.rotation.x = 0.22;
+    chassisGroup.add(canard);
+
     // Sculpted side air intake pods behind doors on mid-engine supercars
     if (carSpec.shape === 'supercar' || carSpec.shape === 'hypercar' || carSpec.shape === 'trackhyper' || carSpec.shape === 'wedge') {
       const intake = new THREE.Mesh(
@@ -293,13 +313,21 @@ export function buildCarModel(carSpec, customization = {}) {
     }
   }
 
-  // Front aerodynamic carbon chin splitter + intake grille mesh
+  // Front aerodynamic carbon chin splitter + twin metallic tie-rods + intake grille mesh
   const splitter = new THREE.Mesh(
     new THREE.BoxGeometry(dims.width + 0.06, 0.075, 0.42),
     carbonMat
   );
   splitter.position.set(0, dims.wheelR * 0.62, -dims.length / 2 + 0.1);
   chassisGroup.add(splitter);
+
+  const rodGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.24, 6);
+  for (const rx of [-0.42, 0.42]) {
+    const rod = new THREE.Mesh(rodGeo, chromeMat);
+    rod.position.set(rx, dims.wheelR * 0.74, -dims.length / 2 - 0.02);
+    rod.rotation.x = -0.25;
+    chassisGroup.add(rod);
+  }
 
   const grille = new THREE.Mesh(
     new THREE.BoxGeometry(dims.width * 0.56, 0.16, 0.12),
@@ -325,10 +353,14 @@ export function buildCarModel(carSpec, customization = {}) {
     const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.72), carbonMat);
     scoop.position.set(0, hoodY + 0.08, -dims.length * 0.24);
     chassisGroup.add(scoop);
-  } else if (carSpec.shape === 'supercar' || carSpec.shape === 'trackhyper' || carSpec.shape === 'hypercar') {
-    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.05, 0.48), carbonMat);
-    vent.position.set(0, hoodY + 0.03, -dims.length * 0.28);
-    chassisGroup.add(vent);
+  } else if (carSpec.shape === 'supercar' || carSpec.shape === 'trackhyper' || carSpec.shape === 'hypercar' || carSpec.shape === 'wedge') {
+    // Hard-surface recessed hood heat-extractor louver slats
+    for (let li = 0; li < 3; li += 1) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.032, 0.1), carbonMat);
+      slat.position.set(0, hoodY + 0.045 - li * 0.012, -dims.length * 0.31 + li * 0.14);
+      slat.rotation.x = 0.28;
+      chassisGroup.add(slat);
+    }
   }
 
   // Sculpted aerodynamic fastback glasshouse canopy + roof skin
@@ -346,6 +378,24 @@ export function buildCarModel(carSpec, customization = {}) {
   );
   roof.position.set(0, beltY + dims.cabinH + 0.075, dims.cabinZ + 0.04);
   chassisGroup.add(roof);
+
+  // Hard-surface roof shark-fin antenna + rear engine bay deck louvers
+  const sharkFin = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.22), carbonMat);
+  sharkFin.position.set(0, beltY + dims.cabinH + 0.15, dims.cabinZ + 0.28);
+  sharkFin.rotation.x = -0.35;
+  chassisGroup.add(sharkFin);
+
+  if (carSpec.shape === 'supercar' || carSpec.shape === 'hypercar' || carSpec.shape === 'trackhyper' || carSpec.shape === 'wedge') {
+    for (let ei = 0; ei < 4; ei += 1) {
+      const louver = new THREE.Mesh(
+        new THREE.BoxGeometry(dims.width * 0.46 - ei * 0.05, 0.032, 0.1),
+        carbonMat
+      );
+      louver.position.set(0, beltY + 0.075, dims.cabinZ + dims.cabinL * 0.48 + ei * 0.17);
+      louver.rotation.x = -0.18;
+      chassisGroup.add(louver);
+    }
+  }
 
   // Aerodynamic side mirrors on stems
   for (const side of [-1, 1]) {
@@ -410,6 +460,10 @@ export function buildCarModel(carSpec, customization = {}) {
     fin.position.set(fx, dims.wheelR * 0.76, dims.length / 2 + 0.02);
     chassisGroup.add(fin);
   }
+  // Central F1 vertical LED rain light inside rear diffuser
+  const rainLight = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.06), tailLightMat);
+  rainLight.position.set(0, dims.wheelR * 0.78, dims.length / 2 + 0.05);
+  chassisGroup.add(rainLight);
 
   const exhaustGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.18, 12);
   exhaustGeo.rotateX(Math.PI / 2);

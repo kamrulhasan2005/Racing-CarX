@@ -85,7 +85,7 @@ export class GarageStage {
     this.floorReflector.position.y = 0.022;
     this.group.add(this.floorReflector);
 
-    const keyLight = new THREE.SpotLight('#ffffff', 45, 28, Math.PI / 4, 0.5, 1.4);
+    const keyLight = new THREE.SpotLight('#ffffff', 22, 28, Math.PI / 4, 0.85, 1.3);
     keyLight.position.set(4, 9, 5);
     keyLight.castShadow = true;
     this.group.add(keyLight);

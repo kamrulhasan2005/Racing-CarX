@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.8.8';
+export const APP_VERSION = '2.8.9';
 
 let reloadGuard = false;
 
