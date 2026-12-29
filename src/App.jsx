@@ -125,6 +125,7 @@ export default function App() {
     const upgrades = saveData.carUpgrades[selectedCar.id] || {};
     engineRef.current.setPlayerCarConfig(selectedCar, custom, upgrades);
     engineRef.current.setEnvironment(saveData.selectedEnvironmentId, saveData.selectedTimeOfDay);
+    engineRef.current.setWeather(saveData.selectedWeather || 'clear');
     engineRef.current.setGraphicsQuality(saveData.settings.graphics);
     engineRef.current.setSoundEnabled(saveData.settings.soundEnabled);
     engineRef.current.setSteeringMode(saveData.settings.steeringMode || 'tilt');
@@ -321,6 +322,14 @@ export default function App() {
     setScreen('menu');
     setActiveModal('online');
     engineRef.current?.enterMenuPreview();
+  }, []);
+
+  const handleSelectWeather = useCallback((weatherId) => {
+    setSaveData((prev) => {
+      const updated = { ...prev, selectedWeather: weatherId };
+      persistSaveData(updated);
+      return updated;
+    });
   }, []);
 
   const handleSelectEnvironment = useCallback((envId) => {
@@ -551,6 +560,7 @@ export default function App() {
         initialUpgrades={saveData.carUpgrades[initialCarSpec.id] || {}}
         initialEnvironmentId={saveData.selectedEnvironmentId}
         initialTimeOfDay={saveData.selectedTimeOfDay}
+        initialWeather={saveData.selectedWeather || 'clear'}
         soundEnabled={saveData.settings.soundEnabled}
         steeringMode={saveData.settings.steeringMode || 'tilt'}
       />
@@ -581,6 +591,7 @@ export default function App() {
           onOpenSettings={() => setActiveModal('settings')}
           onSelectEnvironment={handleSelectEnvironment}
           onSelectTimeOfDay={handleSelectTimeOfDay}
+          onSelectWeather={handleSelectWeather}
           onSelectGameMode={handleSelectGameMode}
         />
       )}

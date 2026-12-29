@@ -27,6 +27,7 @@ export function MainMenu({
   onOpenSettings,
   onSelectEnvironment,
   onSelectTimeOfDay,
+  onSelectWeather,
   onSelectGameMode,
 }) {
   const levelInfo = getLevelInfo(saveData.xp);
@@ -195,6 +196,17 @@ export function MainMenu({
                     {t.icon} {t.label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className={`time-btn ${(saveData.selectedWeather || 'clear') === 'rain' ? 'active' : ''}`}
+                  onClick={() =>
+                    onSelectWeather?.(
+                      (saveData.selectedWeather || 'clear') === 'rain' ? 'clear' : 'rain'
+                    )
+                  }
+                >
+                  {(saveData.selectedWeather || 'clear') === 'rain' ? '🌧️ Rain' : '☁️ Clear'}
+                </button>
               </div>
             </div>
 

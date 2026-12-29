@@ -49,6 +49,7 @@ export function createDefaultSave() {
     selectedCarId: 'apex_gt',
     selectedEnvironmentId: 'coastal',
     selectedTimeOfDay: 'day',
+    selectedWeather: 'clear',
     selectedGameMode: 'race',
     activeMissionId: 'dist_2000',
     ownedCarIds: ['apex_gt'],

@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ColorGradingShader } from './ColorGradingShader';
+import { WeatherManager } from './WeatherManager';
 import { RoadManager } from './RoadManager';
 import { TrackSystem } from './TrackSystem';
 import { RampManager } from './RampManager';
@@ -49,6 +52,7 @@ export class GameEngine {
 
     this.environmentId = callbacks.initialEnvironmentId || 'coastal';
     this.timeOfDay = callbacks.initialTimeOfDay || 'day';
+    this.weather = callbacks.initialWeather || 'clear';
     this.graphicsQuality = callbacks.graphicsQuality || 'high';
     this.lowFpsStreak = 0;
 
@@ -112,9 +116,11 @@ export class GameEngine {
       0.52,
       0.95
     );
+    this.colorGradePass = new ShaderPass(ColorGradingShader);
     this.outputPass = new OutputPass();
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.bloomPass);
+    this.composer.addPass(this.colorGradePass);
     this.composer.addPass(this.outputPass);
 
     const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
@@ -143,6 +149,8 @@ export class GameEngine {
     this.garageStage = new GarageStage(this.scene);
     this.raceManager = new RaceManager(this.scene);
     this.remotePlayersManager = new RemotePlayersManager(this.scene);
+    this.weatherManager = new WeatherManager(this.scene);
+    this.weatherManager.setWeather(this.weather);
     this.particleFX = new ParticleFX(this.scene);
     this.onlineContext = null;
     this.onlinePublishAccum = 0;
@@ -248,6 +256,7 @@ export class GameEngine {
       this.trackSystem
     );
     this.roadManager.setReflectorsQuality(this.graphicsQuality);
+    this.roadManager.setWeather(this.weather);
     this.rampManager.populateForTrack(this.trackSystem);
     this.obstacleManager.populateForTrack(
       this.trackSystem,
@@ -265,6 +274,15 @@ export class GameEngine {
     this.environmentId = environmentId;
     this.timeOfDay = timeOfDay;
     this.rebuildRoad();
+    this.applySceneAtmosphere(this.graphicsQuality);
+  }
+
+  setWeather(weather = 'clear') {
+    const nextWeather = weather === 'rain' ? 'rain' : 'clear';
+    if (this.weather === nextWeather) return;
+    this.weather = nextWeather;
+    this.weatherManager?.setWeather(nextWeather);
+    this.roadManager?.setWeather(nextWeather);
     this.applySceneAtmosphere(this.graphicsQuality);
   }
 
@@ -291,6 +309,7 @@ export class GameEngine {
     }
     this.applySceneAtmosphere(quality);
     this.roadManager?.setReflectorsQuality(quality);
+    this.weatherManager?.setQuality(quality);
     this.garageStage?.setReflectorsEnabled(quality !== 'low');
     this.handleResize();
   }
@@ -315,6 +334,13 @@ export class GameEngine {
         this.bloomPass.threshold = 0.88;
         this.bloomPass.radius = 0.52;
       }
+      if (this.colorGradePass) {
+        this.colorGradePass.uniforms.uSaturation.value = 1.08;
+        this.colorGradePass.uniforms.uContrast.value = 1.08;
+        this.colorGradePass.uniforms.uVignette.value = 0.28;
+        this.colorGradePass.uniforms.uShadowTint.value.set('#1e3a5f');
+        this.colorGradePass.uniforms.uHighlightTint.value.set('#e0f2fe');
+      }
       return;
     }
 
@@ -329,12 +355,43 @@ export class GameEngine {
     this.sunLight.intensity = atmo.sunInt;
 
     const isEvening = this.timeOfDay === 'evening';
+    const isRain = this.weather === 'rain';
+    if (isRain) {
+      this.sunLight.intensity = atmo.sunInt * 0.62;
+      this.ambientLight.intensity = atmo.ambientInt * 0.82;
+      this.scene.fog.color.lerp(new THREE.Color(isEvening ? '#1e293b' : '#64748b'), 0.48);
+    }
     if (quality === 'low') {
-      this.scene.fog.density = isEvening ? 0.0038 : 0.0029;
+      this.scene.fog.density = isRain ? 0.0042 : isEvening ? 0.0038 : 0.0029;
     } else if (quality === 'medium') {
-      this.scene.fog.density = isEvening ? 0.0029 : 0.0021;
+      this.scene.fog.density = isRain ? 0.0033 : isEvening ? 0.0029 : 0.0021;
     } else {
-      this.scene.fog.density = isEvening ? 0.0024 : 0.0016;
+      this.scene.fog.density = isRain ? 0.0027 : isEvening ? 0.0024 : 0.0016;
+    }
+
+    if (this.colorGradePass) {
+      if (isRain) {
+        this.colorGradePass.uniforms.uSaturation.value = 0.96;
+        this.colorGradePass.uniforms.uContrast.value = 1.13;
+        this.colorGradePass.uniforms.uVignette.value = 0.34;
+        this.colorGradePass.uniforms.uShadowTint.value.set('#0f3d56');
+        this.colorGradePass.uniforms.uHighlightTint.value.set('#bae6fd');
+        this.colorGradePass.uniforms.uSplitStrength.value = 0.18;
+      } else if (isEvening) {
+        this.colorGradePass.uniforms.uSaturation.value = 1.16;
+        this.colorGradePass.uniforms.uContrast.value = 1.1;
+        this.colorGradePass.uniforms.uVignette.value = 0.3;
+        this.colorGradePass.uniforms.uShadowTint.value.set('#312e81');
+        this.colorGradePass.uniforms.uHighlightTint.value.set('#fde68a');
+        this.colorGradePass.uniforms.uSplitStrength.value = 0.18;
+      } else {
+        this.colorGradePass.uniforms.uSaturation.value = 1.12;
+        this.colorGradePass.uniforms.uContrast.value = 1.07;
+        this.colorGradePass.uniforms.uVignette.value = 0.22;
+        this.colorGradePass.uniforms.uShadowTint.value.set('#1e3a5f');
+        this.colorGradePass.uniforms.uHighlightTint.value.set('#fef9c3');
+        this.colorGradePass.uniforms.uSplitStrength.value = 0.12;
+      }
     }
 
     if (this.bloomPass) {
@@ -998,6 +1055,7 @@ export class GameEngine {
       );
       this.sunLight.target.position.copy(this.playerCar.position);
       this.roadManager.update(dt, this.playerCar);
+      this.weatherManager.update(dt, this.playerCar, this.playerCar.speedKmh, frame.forward);
       this.renderFrame();
       return;
     }
@@ -1403,6 +1461,7 @@ export class GameEngine {
 
         this.particleFX.update(this.playerCar, carState, dt);
         this.roadManager.update(dt, this.playerCar);
+        this.weatherManager.update(dt, this.playerCar, carState.speedKmh, frame?.forward);
         this.audioManager.updateDrivingAudio({
           active: !this.isGameOver,
           speedKmh: carState.speedKmh,
@@ -1484,6 +1543,7 @@ export class GameEngine {
     this.raceManager.dispose();
     this.remotePlayersManager.dispose();
     this.garageStage.dispose();
+    this.weatherManager.dispose();
     this.roadManager.dispose();
     if (this.pmremEnvRT) this.pmremEnvRT.dispose();
     if (this.pmremGenerator) this.pmremGenerator.dispose();

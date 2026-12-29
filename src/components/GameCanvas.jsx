@@ -13,6 +13,7 @@ export function GameCanvas({
   initialUpgrades,
   initialEnvironmentId,
   initialTimeOfDay,
+  initialWeather,
   soundEnabled,
   steeringMode,
 }) {
@@ -33,6 +34,7 @@ export function GameCanvas({
       initialUpgrades,
       initialEnvironmentId,
       initialTimeOfDay,
+      initialWeather,
       soundEnabled,
       steeringMode,
     });

@@ -451,6 +451,7 @@ export class RoadManager {
     this.waterReflector = null;
     this.roadReflector = null;
     this.reflectorsQuality = 'high';
+    this.weather = 'clear';
     this._reflPos = new THREE.Vector3();
     this._reflQuat = new THREE.Quaternion();
     this._reflMat = new THREE.Matrix4();
@@ -1677,6 +1678,22 @@ export class RoadManager {
     this.rootGroup.add(arch);
   }
 
+  setWeather(weather = 'clear') {
+    this.weather = weather === 'rain' ? 'rain' : 'clear';
+    const isRain = this.weather === 'rain';
+    const isEvening = this.timeOfDay === 'evening';
+    if (this.roadMat) {
+      this.roadMat.roughness = isRain ? 0.34 : isEvening ? 0.62 : 0.92;
+      this.roadMat.metalness = isRain ? 0.38 : isEvening ? 0.28 : 0.08;
+      this.roadMat.envMapIntensity = isRain ? 1.65 : isEvening ? 1.35 : 0.95;
+    }
+    if (this.volumetricMistUniforms) {
+      this.volumetricMistUniforms.uOpacity.value = isRain
+        ? isEvening ? 0.32 : 0.24
+        : isEvening ? 0.24 : 0.16;
+    }
+  }
+
   setReflectorsQuality(quality = 'high') {
     this.reflectorsQuality = quality;
     if (this.waterReflector) {
@@ -1745,7 +1762,10 @@ export class RoadManager {
         this._reflMat.makeBasis(fr.right, fr.forward.clone().negate(), fr.up);
         this._reflQuat.setFromRotationMatrix(this._reflMat);
         this.roadReflector.quaternion.copy(this._reflQuat);
-        const baseOp = this.timeOfDay === 'evening' ? 0.34 : 0.16;
+        const isRain = this.weather === 'rain';
+        const baseOp = isRain
+          ? this.timeOfDay === 'evening' ? 0.5 : 0.32
+          : this.timeOfDay === 'evening' ? 0.34 : 0.16;
         this.roadReflector.material.uniforms.uOpacity.value = baseOp * flatFactor;
       }
     }
