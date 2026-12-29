@@ -264,7 +264,8 @@ export class PlayerCar {
       this._tmpQuat,
       this.segmentId
     );
-    const verticalOffset = this.airY + Math.max(-0.28, this.suspBounceY);
+    // Keep tires seated flush ON TOP of the +0.03 road deck without sinking
+    const verticalOffset = 0.04 + this.airY + Math.max(-0.08, this.suspBounceY);
     this.group.position.addScaledVector(frame.up, verticalOffset);
     this.group.quaternion.copy(this._tmpQuat);
     this.forwardDir.copy(frame.forward);

@@ -60,9 +60,9 @@ function createSculptedChassisGeo(dims, shapeType) {
     bevelSegments: 1,
     curveSegments: 8,
   });
-  // Extrude is along +Z; rotate so silhouette X -> car Z, silhouette Y -> car Y, extrude depth -> car X
-  geo.rotateY(Math.PI / 2);
-  geo.translate(-extrudeW * 0.5, 0, 0);
+  // rotateY(-PI/2) maps silhouette -X (front) -> -Z, +X (rear) -> +Z, extrude +Z -> -X
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(extrudeW * 0.5, 0, 0);
   geo.computeVertexNormals();
   return geo;
 }
@@ -94,8 +94,8 @@ function createSculptedCabinGeo(dims, shapeType) {
     bevelSegments: 1,
     curveSegments: 6,
   });
-  geo.rotateY(Math.PI / 2);
-  geo.translate(-cabinW * 0.5, 0, 0);
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(cabinW * 0.5, 0, 0);
   geo.computeVertexNormals();
   return geo;
 }
@@ -103,14 +103,14 @@ function createSculptedCabinGeo(dims, shapeType) {
 function buildWheelMesh(wheelR, rimDesign, tireMat, rimMat, accentMat, rotorMat) {
   const spinGroup = new THREE.Group();
 
-  const tireGeo = new THREE.CylinderGeometry(wheelR, wheelR, 0.29, 24);
+  const tireGeo = new THREE.CylinderGeometry(wheelR, wheelR, 0.3, 24);
   tireGeo.rotateZ(Math.PI / 2);
   const tire = new THREE.Mesh(tireGeo, tireMat);
   tire.castShadow = true;
   spinGroup.add(tire);
 
   // Inner tire sidewall chamfer rings
-  const sideGeo = new THREE.TorusGeometry(wheelR * 0.82, wheelR * 0.12, 8, 20);
+  const sideGeo = new THREE.TorusGeometry(wheelR * 0.82, wheelR * 0.11, 8, 20);
   sideGeo.rotateY(Math.PI / 2);
   for (const sx of [-0.11, 0.11]) {
     const wall = new THREE.Mesh(sideGeo, tireMat);
@@ -118,31 +118,45 @@ function buildWheelMesh(wheelR, rimDesign, tireMat, rimMat, accentMat, rotorMat)
     spinGroup.add(wall);
   }
 
+  // Dark inner barrel backing so bright machined spokes stand out sharply & spin clearly!
+  const barrelGeo = new THREE.CylinderGeometry(wheelR * 0.62, wheelR * 0.62, 0.27, 18);
+  barrelGeo.rotateZ(Math.PI / 2);
+  spinGroup.add(new THREE.Mesh(barrelGeo, accentMat));
+
   // Cross-drilled metallic brake rotor inside wheel barrel
-  const rotorGeo = new THREE.CylinderGeometry(wheelR * 0.54, wheelR * 0.54, 0.14, 18);
+  const rotorGeo = new THREE.CylinderGeometry(wheelR * 0.48, wheelR * 0.48, 0.14, 16);
   rotorGeo.rotateZ(Math.PI / 2);
   spinGroup.add(new THREE.Mesh(rotorGeo, rotorMat));
 
+  // Outer metallic rim lip ring
+  const lipGeo = new THREE.TorusGeometry(wheelR * 0.64, wheelR * 0.055, 8, 20);
+  lipGeo.rotateY(Math.PI / 2);
+  for (const sx of [-0.145, 0.145]) {
+    const lip = new THREE.Mesh(lipGeo, rimMat);
+    lip.position.x = sx;
+    spinGroup.add(lip);
+  }
+
+  // High-contrast bright alloy spokes (clearly visible spinning at all speeds!)
   const rimRadius = wheelR * 0.64;
-  const rimWidth = rimDesign === 'deepdish' ? 0.31 : 0.28;
-  const rimGeo = new THREE.CylinderGeometry(rimRadius, rimRadius, rimWidth, 18);
-  rimGeo.rotateZ(Math.PI / 2);
-  spinGroup.add(new THREE.Mesh(rimGeo, rimMat));
-
-  // Center lock lug hub
-  const hubGeo = new THREE.CylinderGeometry(rimRadius * 0.24, rimRadius * 0.28, 0.33, 12);
-  hubGeo.rotateZ(Math.PI / 2);
-  spinGroup.add(new THREE.Mesh(hubGeo, accentMat));
-
-  const spokeCount = rimDesign === 'mesh' ? 8 : rimDesign === 'deepdish' ? 3 : 5;
-  const spokeThick = rimDesign === 'deepdish' ? 0.065 : 0.038;
-  const spokeGeo = new THREE.BoxGeometry(0.32, rimRadius * 1.75, spokeThick);
-
+  const spokeCount = rimDesign === 'mesh' ? 6 : rimDesign === 'deepdish' ? 3 : 5;
+  const spokeThick = rimDesign === 'deepdish' ? 0.075 : 0.05;
+  const spokeGeo = new THREE.BoxGeometry(0.32, rimRadius * 1.82, spokeThick);
   for (let i = 0; i < spokeCount; i += 1) {
-    const spoke = new THREE.Mesh(spokeGeo, accentMat);
+    const spoke = new THREE.Mesh(spokeGeo, rimMat);
     spoke.rotation.x = (i * Math.PI) / spokeCount;
     spinGroup.add(spoke);
   }
+
+  // Center lock lug nut + red rotation marker on one spoke tip so wheel spin is unmistakable
+  const hubGeo = new THREE.CylinderGeometry(rimRadius * 0.22, rimRadius * 0.26, 0.34, 12);
+  hubGeo.rotateZ(Math.PI / 2);
+  spinGroup.add(new THREE.Mesh(hubGeo, accentMat));
+
+  const markerMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
+  const marker = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.06), markerMat);
+  marker.position.set(0, wheelR * 0.56, 0);
+  spinGroup.add(marker);
 
   return spinGroup;
 }
@@ -249,7 +263,7 @@ export function buildCarModel(carSpec, customization = {}) {
 
   const bodyY = dims.wheelR + dims.height * 0.34;
   const wheelZ = dims.length * 0.31;
-  const wheelX = dims.width * 0.49;
+  const wheelX = dims.width * 0.505;
 
   // Sculpted extruded aerodynamic chassis with arched wheel wells
   const mainBody = new THREE.Mesh(
@@ -349,6 +363,24 @@ export function buildCarModel(carSpec, customization = {}) {
   hood.castShadow = true;
   chassisGroup.add(hood);
 
+  // Sport twin racing stripe livery down hood & roof for richer color design
+  const paintColObj = new THREE.Color(paintHex);
+  const paintLuma = paintColObj.r * 0.299 + paintColObj.g * 0.587 + paintColObj.b * 0.114;
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: paintLuma > 0.58 ? '#18181b' : '#f8fafc',
+    metalness: 0.18,
+    roughness: 0.38,
+    envMapIntensity: 0.25,
+  });
+  for (const sx of [-0.15, 0.15]) {
+    const hStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.015, dims.length * 0.295),
+      stripeMat
+    );
+    hStripe.position.set(sx, 0.052, 0);
+    hood.add(hStripe);
+  }
+
   if (carSpec.shape === 'muscle') {
     const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.72), carbonMat);
     scoop.position.set(0, hoodY + 0.08, -dims.length * 0.24);
@@ -378,6 +410,14 @@ export function buildCarModel(carSpec, customization = {}) {
   );
   roof.position.set(0, beltY + dims.cabinH + 0.075, dims.cabinZ + 0.04);
   chassisGroup.add(roof);
+  for (const sx of [-0.15, 0.15]) {
+    const rStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.012, dims.cabinL * 0.415),
+      stripeMat
+    );
+    rStripe.position.set(sx, 0.036, 0);
+    roof.add(rStripe);
+  }
 
   // Hard-surface roof shark-fin antenna + rear engine bay deck louvers
   const sharkFin = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.22), carbonMat);

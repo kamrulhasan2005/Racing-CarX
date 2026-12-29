@@ -45,8 +45,8 @@ function createTrafficChassisGeo(length, width, noseH, beltH, tailH, wheelR) {
     bevelSegments: 2,
     curveSegments: 6,
   });
-  geo.rotateY(Math.PI / 2);
-  geo.translate(-extW * 0.5, 0, 0);
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(extW * 0.5, 0, 0);
   geo.computeVertexNormals();
   return geo;
 }
@@ -67,8 +67,8 @@ function createTrafficCabinGeo(fZ, rZ, beltH, topH, width) {
     bevelSize: 0.04,
     bevelSegments: 2,
   });
-  geo.rotateY(Math.PI / 2);
-  geo.translate(-width * 0.5, 0, 0);
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(width * 0.5, 0, 0);
   geo.computeVertexNormals();
   return geo;
 }
@@ -162,8 +162,8 @@ export class TrafficManager {
         bevelSize: 0.06,
         bevelSegments: 2,
       });
-      busGeo.rotateY(Math.PI / 2);
-      busGeo.translate(-1.09, 0, 0);
+      busGeo.rotateY(-Math.PI / 2);
+      busGeo.translate(1.09, 0, 0);
       const hull = new THREE.Mesh(busGeo, bodyMat);
       hull.castShadow = true;
       group.add(hull);
@@ -202,8 +202,8 @@ export class TrafficManager {
         bevelSize: 0.05,
         bevelSegments: 2,
       });
-      cabGeo.rotateY(Math.PI / 2);
-      cabGeo.translate(-1.01, 0, 0);
+      cabGeo.rotateY(-Math.PI / 2);
+      cabGeo.translate(1.01, 0, 0);
       const cab = new THREE.Mesh(cabGeo, bodyMat);
       cab.castShadow = true;
       group.add(cab);
