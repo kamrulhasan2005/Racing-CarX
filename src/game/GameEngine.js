@@ -54,6 +54,10 @@ export class GameEngine {
     this.timeOfDay = callbacks.initialTimeOfDay || 'day';
     this.weather = callbacks.initialWeather || 'clear';
     this.graphicsQuality = callbacks.graphicsQuality || 'high';
+    this.isMobileDevice =
+      typeof navigator !== 'undefined' &&
+      (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        Boolean(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches));
     this.lowFpsStreak = 0;
 
     this.distanceMeters = 0;
@@ -92,38 +96,50 @@ export class GameEngine {
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
+    const aspect = width / Math.max(1, height);
 
-    this.camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 680);
+    this.camera = new THREE.PerspectiveCamera(aspect < 1 ? 68 : 58, aspect, 0.1, 680);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: this.graphicsQuality !== 'low',
+      antialias: this.isMobileDevice || this.graphicsQuality !== 'low',
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.isMobileDevice ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = this.isMobileDevice ? 1.08 : 1.12;
+    if ('outputColorSpace' in this.renderer && THREE.SRGBColorSpace) {
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    }
 
     this.container.appendChild(this.renderer.domElement);
 
-    // Selective HDR Emissive Bloom post-processing pipeline
-    this.composer = new EffectComposer(this.renderer);
-    this.renderPass = new RenderPass(this.scene, this.camera);
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5))),
-      0.38,
-      0.52,
-      0.95
-    );
-    this.colorGradePass = new ShaderPass(ColorGradingShader);
-    this.outputPass = new OutputPass();
-    this.composer.addPass(this.renderPass);
-    this.composer.addPass(this.bloomPass);
-    this.composer.addPass(this.colorGradePass);
-    this.composer.addPass(this.outputPass);
+    // Selective HDR Emissive Bloom post-processing pipeline (desktop high only).
+    // Mobile GPUs use direct antialiased ACES rendering for crisp edges, accurate colors & smooth FPS.
+    this.composer = null;
+    this.renderPass = null;
+    this.bloomPass = null;
+    this.colorGradePass = null;
+    this.outputPass = null;
+    if (!this.isMobileDevice) {
+      this.composer = new EffectComposer(this.renderer);
+      this.renderPass = new RenderPass(this.scene, this.camera);
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5))),
+        0.38,
+        0.52,
+        0.95
+      );
+      this.colorGradePass = new ShaderPass(ColorGradingShader);
+      this.outputPass = new OutputPass();
+      this.composer.addPass(this.renderPass);
+      this.composer.addPass(this.bloomPass);
+      this.composer.addPass(this.colorGradePass);
+      this.composer.addPass(this.outputPass);
+    }
 
-    const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), this.isMobileDevice ? 4 : 8);
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.pmremEnvRT = null;
     this.trackSystem = new TrackSystem(this.environmentId);
@@ -177,7 +193,16 @@ export class GameEngine {
     this.cameraController.resetToTrack(this.playerCar, this.trackSystem);
 
     this.handleResize = this.handleResize.bind(this);
+    this.handleOrientationResize = () => {
+      this.handleResize();
+      window.setTimeout(() => this.handleResize(), 120);
+      window.setTimeout(() => this.handleResize(), 320);
+    };
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleOrientationResize);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', this.handleResize);
+    }
 
     this.animate = this.animate.bind(this);
     this.animationFrameId = requestAnimationFrame(this.animate);
@@ -193,8 +218,9 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight('#fff7ed', 2.45);
     this.sunLight.position.set(16, 28, 12);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 2048;
-    this.sunLight.shadow.mapSize.height = 2048;
+    const shadowSize = this.isMobileDevice ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.width = shadowSize;
+    this.sunLight.shadow.mapSize.height = shadowSize;
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 96;
     const shadowBound = 28;
@@ -246,7 +272,7 @@ export class GameEngine {
 
   rebuildRoad() {
     this.roadManager.dispose();
-    const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    const maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), this.isMobileDevice ? 4 : 8);
     this.trackSystem = new TrackSystem(this.environmentId);
     this.roadManager = new RoadManager(
       this.scene,
@@ -255,7 +281,7 @@ export class GameEngine {
       this.timeOfDay,
       this.trackSystem
     );
-    this.roadManager.setReflectorsQuality(this.graphicsQuality);
+    this.roadManager.setReflectorsQuality(this.isMobileDevice ? 'low' : this.graphicsQuality);
     this.roadManager.setWeather(this.weather);
     this.rampManager.populateForTrack(this.trackSystem);
     this.obstacleManager.populateForTrack(
@@ -292,25 +318,25 @@ export class GameEngine {
     document.body.classList.toggle('low-gfx', quality === 'low');
 
     if (quality === 'low') {
-      this.renderer.setPixelRatio(Math.min(dpr, 0.85));
+      this.renderer.setPixelRatio(Math.min(dpr, 1.0));
       this.renderer.shadowMap.enabled = false;
-      this.camera.far = 320;
+      this.camera.far = 360;
       this.camera.updateProjectionMatrix();
     } else if (quality === 'medium') {
-      this.renderer.setPixelRatio(Math.min(dpr, 1.25));
-      this.renderer.shadowMap.enabled = true;
+      this.renderer.setPixelRatio(Math.min(dpr, this.isMobileDevice ? 1.25 : 1.5));
+      this.renderer.shadowMap.enabled = !this.isMobileDevice;
       this.camera.far = 480;
       this.camera.updateProjectionMatrix();
     } else {
-      this.renderer.setPixelRatio(Math.min(dpr, 1.75));
+      this.renderer.setPixelRatio(Math.min(dpr, this.isMobileDevice ? 1.5 : 1.75));
       this.renderer.shadowMap.enabled = true;
       this.camera.far = 680;
       this.camera.updateProjectionMatrix();
     }
     this.applySceneAtmosphere(quality);
-    this.roadManager?.setReflectorsQuality(quality);
-    this.weatherManager?.setQuality(quality);
-    this.garageStage?.setReflectorsEnabled(quality !== 'low');
+    this.roadManager?.setReflectorsQuality(this.isMobileDevice ? 'low' : quality);
+    this.weatherManager?.setQuality(this.isMobileDevice && quality === 'high' ? 'medium' : quality);
+    this.garageStage?.setReflectorsEnabled(!this.isMobileDevice && quality !== 'low');
     this.handleResize();
   }
 
@@ -363,11 +389,11 @@ export class GameEngine {
       this.scene.fog.color.lerp(new THREE.Color(isEvening ? '#1e293b' : '#64748b'), 0.48);
     }
     if (quality === 'low') {
-      this.scene.fog.density = isRain ? 0.0042 : isEvening ? 0.0038 : 0.0029;
+      this.scene.fog.density = isRain ? 0.0028 : isEvening ? 0.0024 : 0.0017;
     } else if (quality === 'medium') {
-      this.scene.fog.density = isRain ? 0.0033 : isEvening ? 0.0029 : 0.0021;
+      this.scene.fog.density = isRain ? 0.0026 : isEvening ? 0.0022 : 0.0016;
     } else {
-      this.scene.fog.density = isRain ? 0.0027 : isEvening ? 0.0024 : 0.0016;
+      this.scene.fog.density = isRain ? 0.0025 : isEvening ? 0.0021 : 0.0014;
     }
 
     if (this.colorGradePass) {
@@ -993,11 +1019,14 @@ export class GameEngine {
 
   handleResize() {
     if (this.isDisposed || !this.container) return;
-    const width = this.container.clientWidth || window.innerWidth;
-    const height = this.container.clientHeight || window.innerHeight;
-    this.camera.aspect = width / height;
+    const vv = window.visualViewport;
+    const width = Math.max(1, Math.round(this.container.clientWidth || vv?.width || window.innerWidth));
+    const height = Math.max(1, Math.round(this.container.clientHeight || vv?.height || window.innerHeight));
+    const aspect = width / height;
+    this.camera.aspect = aspect;
+    this.camera.fov = aspect < 1 ? 68 : 58;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(width, height, true);
     if (this.composer) {
       this.composer.setSize(width, height);
     }
@@ -1010,7 +1039,7 @@ export class GameEngine {
   }
 
   renderFrame() {
-    if (this.composer && this.graphicsQuality !== 'low') {
+    if (this.composer && this.graphicsQuality === 'high' && !this.isMobileDevice) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
@@ -1533,6 +1562,12 @@ export class GameEngine {
       cancelAnimationFrame(this.animationFrameId);
     }
     window.removeEventListener('resize', this.handleResize);
+    if (this.handleOrientationResize) {
+      window.removeEventListener('orientationchange', this.handleOrientationResize);
+    }
+    if (window.visualViewport) {
+      window.visualViewport.removeEventListener('resize', this.handleResize);
+    }
     this.audioManager.dispose();
     this.particleFX.dispose();
     this.inputController.dispose();

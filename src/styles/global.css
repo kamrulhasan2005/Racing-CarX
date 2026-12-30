@@ -24,6 +24,7 @@ body,
   height: 100%;
   height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   background-color: var(--bg-dark);
   color: var(--text-primary);
   font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -2434,9 +2435,26 @@ body.low-gfx .speed-lines-overlay {
 }
 
 @media (max-width: 760px) {
+  /* Remove heavy GPU blur filters on mobile to stop stuttering */
+  .hud-minimap-box,
+  .hud-center-speed-card,
+  .hud-icon-btn,
+  .hud-coin-pill,
+  .hud-panel,
+  .menu-brand-block,
+  .menu-chip,
+  .menu-car-card,
+  .menu-actions-panel,
+  .garage-stats-card,
+  .garage-action-card,
+  .garage-side-drawer {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
   .main-menu-overlay {
-    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
-    gap: 12px;
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    gap: 10px;
   }
 
   .menu-top-bar {
@@ -2685,9 +2703,25 @@ body.low-gfx .speed-lines-overlay {
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
+  .hud-minimap-box,
+  .hud-center-speed-card,
+  .hud-icon-btn,
+  .hud-coin-pill,
+  .hud-panel,
+  .menu-brand-block,
+  .menu-chip,
+  .menu-car-card,
+  .menu-actions-panel,
+  .garage-stats-card,
+  .garage-action-card,
+  .garage-side-drawer {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
   .main-menu-overlay {
-    padding: 8px 12px 16px;
-    gap: 10px;
+    padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    gap: 8px;
   }
 
   .garage-overlay {
